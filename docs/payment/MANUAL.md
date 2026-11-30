@@ -1,6 +1,6 @@
 # Manual de uso por actor de payment
 
-> specs/payment v0.2.3. Generado con `keel describe payment --manual`: no se edita, se cambia el diseño y se vuelve a generar.
+> specs/payment v0.2.4. Generado con `keel describe payment --manual`: no se edita, se cambia el diseño y se vuelve a generar.
 
 ## Actores
 
@@ -87,7 +87,8 @@ Captura entero el importe de un cobro autorizado.
 - Cambia de estado: Payment: authorized → capturing; Payment: capturing → authorized
 - Regla: La repetición se comprueba antes que cualquier otra guarda: si el cobro ya está en capturing, captured, refunding o refunded, se devuelve tal cual (200) sin volver a llamar a la pasarela.
 - Regla: El cobro pasa a capturing, con awaitingSince estampado, antes de llamar a la pasarela.
-- Regla: Si la pasarela captura, se aplica markCaptured; si no contesta, el cobro se queda en capturing y lo resuelve el barrido.
+- Regla: Si la pasarela captura, se aplica markCaptured; si no contesta, el cobro se queda en capturing, la operación responde 200 con el cobro en capturing (awaitingSince estampado) y lo resuelve el barrido.
+- Regla: Cuenta como que la pasarela no contesta todo lo que no sea una confirmación ni un rechazo de negocio explícito de la pasarela (un fallo de transporte, un error del lado de la pasarela, un límite de peticiones, nuestras credenciales rechazadas): ante la duda no se revierte el cobro, se responde en vuelo y lo resuelve el barrido.
 - Regla: Si la pasarela rechaza porque la autorización ya caducó, se aplica markCanceled y responde AUTHORIZATION_EXPIRED.
 - Regla: Si la pasarela rechaza por otro motivo, el cobro vuelve a authorized, se vacía awaitingSince, se publica PaymentActionRejected y responde CAPTURE_REJECTED.
 - Regla: Si al aplicar el desenlace el cobro ya salió de su estado en vuelo por otra vía (el aviso de la pasarela o el barrido), se relee y se responde el cobro tal como esté, sin error; CONCURRENT_MODIFICATION queda para dos peticiones del consumidor que se cruzan.
@@ -110,7 +111,8 @@ Anula un cobro autorizado o que espera la autenticación del cliente, sin captur
 - Cambia de estado: Payment: authorized, actionRequired → canceling; Payment: canceling → authorized; Payment: canceling → actionRequired
 - Regla: La repetición se comprueba antes que cualquier otra guarda: si el cobro ya está en canceling o canceled, se devuelve tal cual (200) sin volver a llamar a la pasarela.
 - Regla: El cobro pasa a canceling antes de llamar a la pasarela: estampa awaitingSince, anota en cancelOrigin el estado del que sale y conserva customerAction y actionRequiredSince si venía de actionRequired.
-- Regla: Si la pasarela anula, se aplica markCanceled; si no contesta, el cobro se queda en canceling y lo resuelve el barrido.
+- Regla: Si la pasarela anula, se aplica markCanceled; si no contesta, el cobro se queda en canceling, la operación responde 200 con el cobro en canceling (awaitingSince estampado) y lo resuelve el barrido.
+- Regla: Cuenta como que la pasarela no contesta todo lo que no sea una confirmación ni un rechazo de negocio explícito de la pasarela (un fallo de transporte, un error del lado de la pasarela, un límite de peticiones, nuestras credenciales rechazadas): ante la duda no se revierte el cobro, se responde en vuelo y lo resuelve el barrido.
 - Regla: Si la pasarela responde que el cobro ya terminó fallido (p. ej. el cliente falló la autenticación), se aplica markFailed con su motivo y la operación responde 200 con el cobro en failed.
 - Regla: Si la pasarela rechaza la anulación, el cobro vuelve al estado que dice cancelOrigin (con awaitingSince renovado y el mismo actionRequiredSince de antes si vuelve a actionRequired, vacío si vuelve a authorized), se vacía cancelOrigin, se publica PaymentActionRejected y responde CANCEL_REJECTED.
 - Regla: Si al aplicar el desenlace el cobro ya salió de su estado en vuelo por otra vía (el aviso de la pasarela o el barrido), se relee y se responde el cobro tal como esté, sin error; CONCURRENT_MODIFICATION queda para dos peticiones del consumidor que se cruzan.
@@ -134,7 +136,8 @@ Devuelve todo o parte de lo que queda por devolver de un cobro capturado.
 - Regla: Dos devoluciones con el mismo refundRequestId a la vez: la que pierde, choque con la clave natural o con la versión del cobro al pasarlo a refunding, relee el cobro; si ya tiene una devolución con ese refundRequestId, aplica la regla anterior (el cobro tal cual, o REFUND_REQUEST_CONFLICT si trae un amount distinto del requestedAmount de la ganadora), y solo si no la tiene responde CONCURRENT_MODIFICATION. Nunca hay una segunda devolución ni una segunda llamada a la pasarela.
 - Regla: amount no puede tener más decimales que los de la moneda del cobro.
 - Regla: Se crea la devolución en pending, con amount y requestedAmount iguales al importe resuelto (el pedido o, si se omitió, lo que queda por devolver), y el cobro pasa a refunding, con awaitingSince estampado, antes de llamar a la pasarela.
-- Regla: Si la pasarela devuelve, se aplica markRefunded; si no contesta, el cobro se queda en refunding y lo resuelve el barrido.
+- Regla: Si la pasarela devuelve, se aplica markRefunded; si no contesta, el cobro se queda en refunding con la devolución en pending, la operación responde 200 con el cobro en refunding (awaitingSince estampado) y lo resuelve el barrido.
+- Regla: Cuenta como que la pasarela no contesta todo lo que no sea una confirmación ni un rechazo de negocio explícito de la pasarela (un fallo de transporte, un error del lado de la pasarela, un límite de peticiones, nuestras credenciales rechazadas): ante la duda no se revierte el cobro, se responde en vuelo y lo resuelve el barrido.
 - Regla: Si la pasarela rechaza, la devolución pasa a failed, el cobro vuelve a captured con awaitingSince vacío, se publica PaymentActionRejected y responde REFUND_REJECTED.
 - Regla: Si al aplicar el desenlace el cobro ya salió de su estado en vuelo por otra vía (el aviso de la pasarela o el barrido), se relee y se responde el cobro tal como esté, sin error; CONCURRENT_MODIFICATION queda para dos peticiones del consumidor que se cruzan.
 - Regla: Un rechazo de la pasarela confirma el cambio de estado y el evento aunque la operación responda con error.
@@ -278,6 +281,8 @@ Consulta a la pasarela los cobros que llevan más de 15 minutos esperando un des
 - Regla: Tras una parada recupera todo lo pendiente, sin límite de antigüedad.
 - Regla: Aplica el desenlace que diga la pasarela con su operación (markAuthorized, markActionRequired, markCaptured, markFailed, markCanceled, markRefunded).
 - Regla: Un cobro en pending que la pasarela no conoce se da por fallido con failureReason notReceived.
+- Regla: Un cobro en actionRequired, capturing, canceling o refunding que la pasarela no conoce no es un desenlace sino una anomalía (la pasarela ya le dio un gatewayPaymentId): no se da por fallido ni cambia de estado, y se vuelve a consultar en la siguiente pasada en que supere el umbral, como si no hubiera contestado. No se confunde con que la pasarela conozca el cobro y diga que nunca recibió la acción en vuelo, que lo devuelve a su origen.
+- Regla: Si la pasarela conoce el cobro o la acción en vuelo y dice que sigue en curso (un cobro que aún procesa, una captura o una devolución pendientes en su lado), el cobro se queda como estaba y se vuelve a consultar en la siguiente pasada en que supere el umbral; nunca cuenta como que no la recibió.
 - Regla: Si la pasarela dice que una acción en vuelo fue rechazada, o que nunca la recibió, el cobro vuelve al estado del que salió (cancelOrigin en una anulación; una devolución pasa a failed) y se publica PaymentActionRejected. Al salir de canceling se vacía cancelOrigin. Al volver a authorized o captured se vacía awaitingSince; al volver a actionRequired se renueva, y actionRequiredSince conserva el de antes.
 - Regla: Un cobro en actionRequired cuyo actionRequiredSince es anterior a hace actionRequiredTimeoutHours, y que la pasarela sigue dando por pendiente del cliente, se anula como en cancelPayment: pasa a canceling con cancelOrigin actionRequired y se pide la anulación a la pasarela. El plazo se cuenta con actionRequiredSince, no con awaitingSince, que el barrido renueva en cada consulta.
 - Regla: Cada cobro se procesa aislado: un fallo con uno no aborta la pasada ni deshace los demás.

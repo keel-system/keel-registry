@@ -1,7 +1,7 @@
 # payment — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/payment v0.2.3. Contrato de validación para la fase de generación.
+> specs/payment v0.2.4. Contrato de validación para la fase de generación.
 
 > **Un único diseño, cualquier pasarela.** Estos escenarios no nombran ninguna pasarela y tienen que
 > pasar igual con todas las que el generador ofrezca. Hablan de la **pasarela de prueba**: el doble
@@ -115,7 +115,7 @@ La misma matriz leída por **mecanismo**:
 | Estados en vuelo | FL-STL-001 | FL-STL-007 (dos acciones a la vez) · FL-STL-009 (el aviso adelanta a la respuesta) · FL-REC-002 |
 | Vuelta al origen de una anulación (`cancelOrigin`) | FL-STL-003 | FL-STL-004 (desde `actionRequired`) · FL-REC-002 |
 | Aviso de la pasarela | FL-CHG-003 | FL-STL-008 (firma alterada) |
-| Reconciliación | FL-REC-001 | FL-REC-004 (no tocar lo recién en vuelo) · FL-REC-005 (sin respuesta) · FL-CLU-001 (dos réplicas) |
+| Reconciliación | FL-REC-001 | FL-REC-004 (no tocar lo recién en vuelo) · FL-REC-005 (sin respuesta, o un cobro ya conocido que la pasarela no reconoce) · FL-CLU-001 (dos réplicas) |
 | Plazo del 3DS | FL-REC-003 | FL-REC-003 (lo reciente no se anula) |
 | Outbox | FL-CHG-001 | FL-OBX-001 (canal indisponible) · FL-OBX-002 (relay rendido) |
 | Titularidad del medio | FL-CHG-007 | FL-CHG-006 · FL-MTH-003 (medio de otro titular) |
@@ -540,7 +540,7 @@ que no existe.
 **Orden de evaluación** (`cancelPayment`):
 1. El cobro existe → `PAYMENT_NOT_FOUND` (`404`).
 2. Repetición: en `canceling` o `canceled` → el cobro tal cual (`200`).
-3. Está en `authorized` o `actionRequired` → `PAYMENT_NOT_CANCELABLE` (`409`).
+3. No está en `authorized` ni en `actionRequired` → `PAYMENT_NOT_CANCELABLE` (`409`).
 4. Paso a `canceling` → `CONCURRENT_MODIFICATION` (`409`).
 5. La pasarela: rechazo → `CANCEL_REJECTED` (`422`), con la vuelta a `cancelOrigin` confirmada.
 
@@ -822,6 +822,14 @@ siguiente captura, pero haciéndola.
 2. Se repite `capturePayment` sobre `ch-310`: status `200` con el cobro aún en `capturing`, y la
    pasarela no recibe otra captura.
 
+**When**: `capturePayment` sobre otro cobro autorizado `ch-315`, al que la pasarela de prueba responde
+con un error de su lado (un `5xx` sin código de rechazo de negocio).
+
+**Then**:
+2b. Status `200` con `status: "capturing"` y `awaitingSince` no nulo, y `paymentEvents` no recibe
+   ningún `PaymentActionRejected` para `ch-315`: lo que no es una confirmación ni un rechazo de negocio
+   explícito cuenta como que la pasarela no contestó, y no se responde `CAPTURE_REJECTED`.
+
 **When**: la pasarela vuelve a contestar, se envejece la marca de espera de `ch-310` y pasa un ciclo
 del barrido.
 
@@ -838,7 +846,8 @@ tampoco recibió.
    `authorized` con
    `cancelOrigin: null` y `awaitingSince: null`; `paymentEvents` recibe **exactamente un**
    `PaymentActionRejected` con `data` `{ paymentId, chargeRequestId: "ch-311", customerRef: "cus-1", action: "cancel", refundRequestId: null, refundAmount: null, status: "authorized" }`. Se puede volver a anular.
-5. `ch-312`: el barrido lo devuelve a `captured` con `refundedAmount: 0`, la devolución `rf-020`
+5. `ch-312`: la devolución responde `200` con el cobro en `refunding`, `awaitingSince` no nulo y
+   `rf-020` en `pending`; el barrido lo devuelve a `captured` con `refundedAmount: 0`, la devolución `rf-020`
    queda en `failed`, y `paymentEvents` recibe **exactamente un**
    `PaymentActionRejected` con `data` `{ paymentId, chargeRequestId: "ch-312", customerRef: "cus-1", action: "refund", refundRequestId: "rf-020", refundAmount: 4.00, status: "captured" }`.
 
@@ -916,10 +925,13 @@ réplica que murió con él en la mano—, y `ch-331`, con el reloj a ahora.
 3. `ch-331` sigue en `capturing` con su `awaitingSince` sin cambiar.
 4. Ningún cobro queda en un estado de espera con `awaitingSince` nulo.
 
-### FL-REC-005: la pasarela que no contesta nunca
+### FL-REC-005: la pasarela que no contesta nunca, o que no reconoce un cobro que ya conocía
 
-**Given**: dos cobros en `pending` con la marca envejecida: `ch-340`, a cuyas consultas la pasarela de
-prueba no contesta, y `ch-341`, que la pasarela registró como autorizado y cuyas consultas sí contesta.
+**Given**: tres cobros con la marca envejecida: `ch-340`, en `pending`, a cuyas consultas la pasarela
+de prueba no contesta; `ch-341`, en `pending`, que la pasarela registró como autorizado y cuyas
+consultas sí contesta; y `ch-342`, en `actionRequired` con `gatewayPaymentId` no nulo y un
+`actionRequiredSince` reciente (dentro de `actionRequiredTimeoutHours`), que la pasarela de prueba
+contesta como **desconocido**.
 
 **When**: pasan dos ciclos del barrido.
 
@@ -931,6 +943,10 @@ prueba no contesta, y `ch-341`, que la pasarela registró como autorizado y cuya
    segundo ciclo la marca todavía no supera el umbral.
 3. `ch-341` queda en `authorized` y `paymentEvents` recibe **exactamente un** `PaymentAuthorized`
    para él: el cobro que no contesta no bloquea al resto de la pasada.
+4. `ch-342` sigue en `actionRequired` con `failureReason: null`, el mismo `gatewayPaymentId` y el
+   mismo `actionRequiredSince`, y `paymentEvents` no recibe nada para él: solo un cobro en `pending`
+   que la pasarela no conoce se da por fallido; en cualquier otro estado es una anomalía y se vuelve a
+   consultar en la siguiente pasada en que supere el umbral, como si no hubiera contestado.
 
 ### FL-CLU-001: con dos réplicas, cada cobro en duda se pregunta una vez
 

@@ -1,6 +1,6 @@
 ---
 service: payment
-version: 0.2.3
+version: 0.2.4
 domain: commerce
 basePath: /api/v1
 m2mAuth:
@@ -229,10 +229,15 @@ Toda operación puede responder además, sin que su tabla lo repita:
 ```
 
 **Cómo leer el `status` de una respuesta.** Un cobro en estado de espera (`pending`, `capturing`,
-`canceling`, `refunding`) quiere decir que la pasarela no contestó a tiempo. **No repitas la
-acción**: el servicio pregunta él mismo a la pasarela (barrido cada 5 minutos, a partir de los 15
-minutos de silencio) y publica el desenlace como evento. Mientras tanto, `getPayment` te da el
-estado actual.
+`canceling`, `refunding`) quiere decir que la pasarela no contestó a tiempo, o que respondió algo que
+no es ni una confirmación ni un rechazo de negocio (un fallo de transporte, un error de su lado, un
+límite de peticiones): ante la duda el servicio no revierte el cobro. Las acciones de seguimiento
+responden entonces `200` con el cobro en vuelo, nunca un error. **No repitas la acción**: el
+servicio pregunta él mismo a la pasarela (barrido cada 5 minutos, a partir de los 15 minutos de
+silencio) y publica el desenlace como evento. Mientras tanto, `getPayment` te da el estado actual.
+Si la pasarela deja de conocer un cobro que ya había identificado (anomalía suya), el cobro se queda
+en su estado de espera sin publicar nada hasta que alguien lo resuelve: un cobro que lleva mucho
+tiempo en vuelo es un aviso para el dueño del servicio.
 
 ### requestCharge
 

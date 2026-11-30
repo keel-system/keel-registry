@@ -1,6 +1,6 @@
 # payment — Documento de diseño
 
-> specs/payment v0.2.3. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/payment v0.2.4. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -260,9 +260,9 @@ Toda la superficie es **servidor-a-servidor** (`defaultAudience: services`), baj
 | Operación | Endpoint | Qué hace |
 |---|---|---|
 | `requestCharge` | `POST /payments` → `201` | Autoriza un cobro con un token (cliente presente) o con un medio guardado (cliente ausente). Responde el cobro en `authorized`, `actionRequired`, `failed` o `pending`. Idempotente por `chargeRequestId`. |
-| `capturePayment` | `POST /payments/{id}/capture` | Captura el importe entero. Idempotente por estado. |
-| `cancelPayment` | `POST /payments/{id}/cancel` | Anula un cobro autorizado o que espera el 3DS. Idempotente por estado. |
-| `refundPayment` | `POST /payments/{id}/refunds` | Devuelve una parte o todo lo que queda. Idempotente por `refundRequestId`, comparando contra el importe pedido; cada devolución llega a la pasarela con su propia clave. |
+| `capturePayment` | `POST /payments/{id}/capture` | Captura el importe entero. Idempotente por estado. Si la pasarela no contesta, `200` con el cobro en `capturing`. |
+| `cancelPayment` | `POST /payments/{id}/cancel` | Anula un cobro autorizado o que espera el 3DS. Idempotente por estado. Si la pasarela no contesta, `200` con el cobro en `canceling`. |
+| `refundPayment` | `POST /payments/{id}/refunds` | Devuelve una parte o todo lo que queda. Idempotente por `refundRequestId`, comparando contra el importe pedido; cada devolución llega a la pasarela con su propia clave. Si la pasarela no contesta, `200` con el cobro en `refunding`. |
 | `getPayment` | `GET /payments/{id}` | El cobro con sus devoluciones. |
 | `getPaymentByChargeRequest` | `GET /payments/by-charge-request/{chargeRequestId}` | Lo mismo, por la clave del consumidor. |
 | `listPaymentsByCustomer` | `GET /payments?customerRef=` | Paginado 20/100, del más reciente al más antiguo. |
@@ -287,8 +287,9 @@ de lo que quedaba por devolver.
 
 **Reconciliación** — `sweepPendingPayments`, cada 5 minutos: consulta a la pasarela, hasta 100 por
 pasada y los más antiguos primero, los cobros que llevan más de 15 minutos esperando sin respuesta.
-Aplica lo que diga la pasarela. Un cobro que la pasarela no conoce pasa a `failed` con
-`notReceived`; una acción que nunca recibió vuelve al estado de origen. Anula los cobros que llevan
+Aplica lo que diga la pasarela. Un cobro en `pending` que la pasarela no conoce pasa a `failed` con
+`notReceived`; en cualquier otro estado, no conocerlo es una anomalía y el cobro no cambia hasta la
+siguiente pasada. Una acción que nunca recibió vuelve al estado de origen. Anula los cobros que llevan
 más de `actionRequiredTimeoutHours` (24 h) esperando el 3DS. Si la pasarela no contesta, sigue
 preguntando sin techo, y cada cobro se procesa aislado.
 
@@ -417,6 +418,30 @@ lo que quedaba se topa, en vez de romper el check en una operación interna y de
   (`actionRequiredSince`). No se cuenta con `awaitingSince`, que el barrido renueva en cada consulta.
 - **Un cobro al que la pasarela no contesta nunca no se da por fallido**: el estado real lo tiene
   ella, y negarlo a ciegas podría negar un cobro que sí se hizo.
+- **Una acción sin respuesta responde `200` con el cobro en vuelo** (`capturing`, `canceling`,
+  `refunding`, con `awaitingSince` estampado), y el desenlace lo resuelve el barrido. Desde v0.2.4 lo
+  dice la regla de cada operación y no solo los escenarios: era lo que ya asumían los escenarios y las
+  cuatro generaciones (hallazgo de la generación Spring sobre la devolución). *Descartado*: `202
+  Accepted`, que contradecía los escenarios y el código ya generado, y cambiaba el contrato HTTP.
+- **Un cobro que la pasarela no conoce solo se da por fallido si está en `pending`** (v0.2.4). En
+  `actionRequired`, `capturing`, `canceling` o `refunding` la pasarela ya le dio un `gatewayPaymentId`,
+  así que no conocerlo es una anomalía y no un desenlace. El cobro no cambia y se vuelve a consultar,
+  como si la pasarela no hubiera contestado. Es distinto de que la pasarela conozca el cobro y diga que
+  nunca recibió la acción, que lo devuelve a su origen. *Descartado*: fallarlo en cualquier estado, que
+  es lo que hacía el scaffolding .NET (hallazgo de esa generación): habría dado por fallido un cobro
+  autorizado o en 3DS que sí existe, y exigía transiciones a `failed` desde `capturing` y `refunding`.
+- **Lo que no es una confirmación ni un rechazo de negocio cuenta como «no contesta»** (v0.2.4,
+  barrido de huecos): un fallo de transporte, un `5xx`, un límite de peticiones o nuestras credenciales
+  rechazadas dejan el cobro en vuelo con `200`, y lo resuelve el barrido. Ante la duda no se revierte
+  un estado de dinero, porque la pasarela pudo haber hecho la acción. *Descartado*: dejar a cada
+  generador clasificar los errores técnicos, que hacía divergir a los servidores justo donde la regla
+  quería igualarlos.
+- **Una acción que la pasarela da por en curso se vuelve a consultar** (v0.2.4): nunca cuenta como
+  «no la recibió», que devolvería el cobro a su origen mientras la pasarela aún puede completarla.
+- **`PaymentActionRejected` no distingue «rechazada» de «no recibida»** (v0.2.4, aceptado): el
+  consumidor hace lo mismo en los dos casos (el cobro vuelve a su origen y puede repetir la acción; en
+  una devolución, con otro `refundRequestId`). *Descartado*: un campo `cause`, un cambio minor en el
+  evento que no cambia lo que hace nadie.
 - **La caducidad de una autorización se conoce por el aviso.** Si se pierde, se descubre al intentar
   capturar (`AUTHORIZATION_EXPIRED`). Vigilar `authorized` exigiría un reloj que la capa no tiene.
 
@@ -487,6 +512,11 @@ major para cualquier cambio de lo estable.
   completo.
 - **Sin retención.** Un cobro es un registro contable y vive indefinidamente, y el Wallet con él. No
   hay operación para borrar o anonimizar los datos de un titular (v0.1.3: aceptado, evolución minor).
+- **La pasarela que olvida un cobro se resuelve a mano** (v0.2.4: aceptado). Un cobro en
+  `actionRequired`, `capturing`, `canceling` o `refunding` que la pasarela deja de conocer no cambia
+  de estado ni publica nada: el barrido lo vuelve a consultar sin techo, y en `actionRequired` tampoco
+  le llega el plazo del 3DS. La señal es operativa (el log o la métrica del servidor generado), no del
+  contrato.
 
 ### Cómo reutilizarlo
 

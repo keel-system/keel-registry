@@ -1,5 +1,5 @@
 reviewedBy: keel-design-review
-reviewedAt: 0.2.0
+reviewedAt: 0.2.4
 findings:
 - id: REV-DOMAIN-VAGUE-INVARIANT
   scope: domain.entities.Refund.invariants, domain.entities.Payment.invariants
@@ -54,17 +54,18 @@ findings:
     markRefunded puede dejar amount por encima o por debajo del pedido. El resto en prosa sigue con razón: cruza
     agregados (titularidad), depende de tabla externa (ISO 4217) o cuenta/suma hijas filtradas por status.
 - id: REV-DOMAIN-PROMISED-STATE
-  scope: use-cases.operations.refundPayment, use-cases.operations.savePaymentMethod
+  scope: use-cases.operations.refundPayment, use-cases.operations.savePaymentMethod, use-cases.operations.capturePayment, use-cases.operations.cancelPayment
   verdict: ok
   note: >-
-    Lo que promete v0.2.0 la entidad lo puede representar. refundPayment compara la repetición «contra
-    requestedAmount, no contra el amount que haya informado la pasarela»: Refund.requestedAmount (Amount,
-    required) existe, lo escribe la rule de creación («con amount y requestedAmount iguales al importe resuelto»)
-    y ninguna otra operación lo toca (markRefunded solo reescribe amount). savePaymentMethod promete que con un
-    resumen incompleto «aquí no se guarda nada»: no hay estado intermedio que representar, y CardDetails exige
-    brand, last4, expMonth y expYear, así que un medio guardado siempre tiene el resumen que listPaymentMethods y
-    expired necesitan. Las promesas de anulación (cancelOrigin, customerAction conservado) siguen sostenidas por
-    los checks de Payment.
+    Revisado de nuevo en v0.2.4 solo por lo que cambia. Las reglas «si no contesta» de capturePayment,
+    cancelPayment y refundPayment prometen ahora responder 200 con el cobro en capturing, canceling o refunding y
+    awaitingSince estampado: es exactamente el estado que la propia operación escribió antes de llamar a la
+    pasarela («pasa a capturing, con awaitingSince estampado…», ídem canceling con cancelOrigin, y refunding con
+    la Refund en pending), y los checks de Payment exigen awaitingSince en los estados en vuelo y cancelOrigin en
+    canceling. En refundPayment, «refunding con la devolución en pending» encaja con la invariante «una sola
+    devolución pending y solo en refunding». api declara successStatus 200 en las tres y el output es Payment.
+    Lo de v0.2.0 sigue igual: requestedAmount existe, lo escribe solo la creación y markRefunded solo reescribe
+    amount; savePaymentMethod con resumen incompleto no deja estado intermedio.
 - id: REV-PERSONAL-CLASSIFICATION
   scope: domain.entities
   verdict: ok
@@ -77,24 +78,27 @@ findings:
   scope: domain.entities.Payment.lifecycle, domain.entities.Refund.fields.status
   verdict: ok
   note: >-
-    failed lo escribe siempre markFailed con failureReason obligatorio (desde la petición, la anulación o el
-    barrido). La vuelta a authorized, actionRequired o captured tras un rechazo tiene las mismas reglas de
-    vaciado y renovación en cancelPayment, capturePayment, refundPayment y el barrido. canceled no guarda el
-    motivo en la entidad por ninguna de sus vías (requested viaja solo en PaymentCanceled), así que es simétrico
-    y lo conserva audit.history de Payment. Refund failed tampoco lleva motivo por ninguna vía (rechazo en
-    refundPayment o en el barrido). v0.2.0 no añade vías nuevas a ningún estado: savePaymentMethod con resumen
-    incompleto no escribe nada.
+    Revisado de nuevo en v0.2.4 solo por lo que cambia. failed lo escribe siempre markFailed con failureReason
+    obligatorio, y v0.2.4 estrecha una vía en vez de añadirla: la rule nueva del barrido dice que un cobro en
+    actionRequired, capturing, canceling o refunding que la pasarela no conoce «no se da por fallido ni cambia de
+    estado», así que notReceived solo lo escribe la vía desde pending. La vuelta a authorized, actionRequired o
+    captured tras un rechazo o una acción no recibida conserva las mismas reglas de vaciado y renovación en
+    cancelPayment, capturePayment, refundPayment y el barrido. canceled no guarda motivo por ninguna vía
+    (requested viaja solo en PaymentCanceled) y Refund failed tampoco, simétricos y cubiertos por audit.history.
+    Las respuestas 200 en vuelo de capture/cancel/refund no escriben estado nuevo: es el que ya dejaron.
 - id: REV-USECASES-INTERNAL-REPEAT
   scope: use-cases.operations
   verdict: ok
   note: >-
-    refundPayment sigue frenado por la naturalKey refundRequestId de Refund (persistence, REFUND_REQUEST_CONFLICT),
-    y v0.2.0 lo refuerza: la repetición se compara contra requestedAmount, que no cambia, así que reintentar la
-    petición original tras un ajuste de importe de la pasarela devuelve el cobro en vez de un 409 que el
-    consumidor no sabría leer. capturePayment y cancelPayment son idempotentes por estado; los mark* no hacen nada
-    fuera de su estado de origen; setDefaultPaymentMethod y removePaymentMethod fijan. savePaymentMethod tiene
-    client-key, y su rama nueva (resumen incompleto) no guarda nada y deja la clave libre, sin efecto interno que
-    se acumule; el posible medio huérfano en la pasarela está dicho en la rule («nunca se cobra»).
+    Revisado de nuevo en v0.2.4 solo por lo que cambia. Que capturePayment, cancelPayment y refundPayment
+    respondan 200 con el cobro en vuelo cuando la pasarela no contesta cierra el ciclo de la repetición: el
+    consumidor reintenta y la primera regla de cada operación devuelve el cobro tal cual sin volver a llamar a la
+    pasarela (capturing y canceling están en la lista de estados de la repetición; en refundPayment la frena la
+    clave refundRequestId con la Refund en pending). FL-REC-002 ya lo ejerce (200 en capturing, y la repetición
+    no envía otra captura). En el barrido, la rule nueva deja el cobro desconocido sin cambio de estado y sin
+    evento: no acumula efecto interno entre pasadas, solo consultas. Sin cambios en lo demás: refundPayment
+    compara contra requestedAmount; los mark* no hacen nada fuera de su estado de origen; savePaymentMethod con
+    client-key libera la clave en error.
 - id: REV-USECASES-GUARD-ORDER
   scope: use-cases.operations.refundPayment, use-cases.operations.savePaymentMethod, use-cases.operations.requestCharge
   verdict: ok
@@ -176,10 +180,17 @@ findings:
   scope: use-cases.operations.sweepPendingPayments
   verdict: ok
   note: >-
-    notReceived se limita a pending («Un cobro en pending que la pasarela no conoce se da por fallido con
-    failureReason notReceived»); para capturing, canceling y refunding la rule siguiente dice que, si la acción
-    fue rechazada o la pasarela nunca la recibió, el cobro vuelve al estado del que salió (cancelOrigin en una
-    anulación; la devolución pasa a failed) y se publica PaymentActionRejected. Las transitions del barrido lo
-    respaldan (capturing→authorized, canceling→authorized|actionRequired, refunding→captured) y markFailed no
-    admite capturing ni refunding. Sin cambios en v0.2.0; la Refund que pasa a failed conserva su requestedAmount,
-    así que una repetición posterior de la misma petición sigue respondiendo el cobro sin conflicto.
+    Revisado de nuevo en v0.2.4: es el id que el cambio toca de lleno, y ahora la pregunta tiene respuesta
+    explícita. notReceived sigue limitado a pending («Un cobro en pending que la pasarela no conoce se da por
+    fallido con failureReason notReceived»), y la rule nueva dice qué pasa en vuelo: un cobro en actionRequired,
+    capturing, canceling o refunding que la pasarela no conoce «no es un desenlace sino una anomalía», no se da por
+    fallido ni cambia de estado y se reconsulta como si no hubiera contestado; además lo separa de que la pasarela
+    conozca el cobro y diga que no recibió la acción, que lo devuelve a su origen (decisión de gaps.yaml sobre la
+    Refund desconocida). Coherente con las transitions (el barrido no tiene ninguna desde esos estados a failed, y
+    markFailed no admite capturing ni refunding), con los errores (ninguno nuevo; CONCURRENT_MODIFICATION sigue
+    descartando el choque) y con FL-REC-005 (ch-342 en actionRequired desconocido sigue igual, sin evento).
+    Observación, sin hallazgo: de las salidas que plantea la checklist el diseño elige «se queda en vuelo» sin
+    alerta ni revisión manual, y sin techo de intentos (como el «no contesta»); un cobro en actionRequired
+    desconocido tampoco llega a anularse por actionRequiredTimeoutHours, porque esa rule exige que la pasarela lo
+    siga dando por pendiente del cliente. Queda en vuelo indefinidamente hasta que alguien lo mire; si se quiere
+    una señal para operación, es decisión del diseñador.

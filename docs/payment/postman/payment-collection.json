@@ -2732,6 +2732,30 @@
           ]
         },
         {
+          "name": "FL-REC-002 · E — Captura a la que la pasarela responde con un 5xx: sigue en vuelo (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_checkout}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{paymentId}}/capture"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "FL-REC-002 · B — Leer el cobro tras el barrido (200)",
           "request": {
             "method": "GET",
@@ -2890,10 +2914,34 @@
       ]
     },
     {
-      "name": "FL-REC-005 — la pasarela que no contesta nunca",
+      "name": "FL-REC-005 — la pasarela que no contesta nunca, o que no reconoce un cobro que ya conocía",
       "item": [
         {
           "name": "FL-REC-005 · A — Leer el cobro que sigue en pending (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_checkout}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{paymentId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-REC-005 · B — Leer el cobro desconocido que sigue en actionRequired (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -3172,7 +3220,7 @@
     },
     {
       "key": "keelVersion",
-      "value": "0.2.3"
+      "value": "0.2.4"
     },
     {
       "key": "paymentToken",

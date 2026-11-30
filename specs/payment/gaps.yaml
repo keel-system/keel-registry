@@ -1,5 +1,5 @@
 reviewedBy: keel-gap-sweep
-reviewedAt: 0.2.0
+reviewedAt: 0.2.4
 coverage:
 - class: 1
   units:
@@ -656,3 +656,55 @@ findings:
   severity: risk
   state: decided
   reason: 'Decidido (v0.2.0): el diseñador confirmó en la sesión de /keel-evolve que todas las entradas de structural y decisions siguen vigentes, y el since sube a 0.2.0 tal como pide el proceso. Sobre la 3.9 se volvió a preguntar con la carrera de refundPayment a la vista (clase 4): se mantiene all, y su porqué ya menciona la excepción de la repetición.'
+- class: 13
+  unit: sweepPendingPayments
+  what: 'Un cobro en actionRequired que la pasarela no conoce nunca llega al plazo del 3DS: la anulación por
+    actionRequiredTimeoutHours exige que la pasarela «siga dándolo por pendiente del cliente», y la regla nueva de
+    la 0.2.4 dice que la anomalía no cambia de estado. El diseño no dice si el plazo manda sobre la anomalía, así que
+    el cobro se queda en actionRequired para siempre, con customerAction expuesto y sin ningún evento. Y si el plazo
+    mandase y se anulara como en cancelPayment, la anulación iría a una pasarela que tampoco conoce el cobro y se
+    quedaría en canceling, también para siempre.'
+  severity: gap
+  state: decided
+  reason: 'Aceptado (v0.2.4): una pasarela que deja de conocer un cobro que ya identificó es una incoherencia suya, no un caso de negocio. En actionRequired no se ha capturado dinero, y el caso lo resuelve una persona. Ni el plazo del 3DS ni una anulación lo arreglan, porque la pasarela tampoco conocería la anulación. Queda en Supuestos y limitaciones.'
+- class: 13
+  unit: sweepPendingPayments
+  what: 'La anomalía de la 0.2.4 (un cobro en vuelo que la pasarela no conoce) no deja ningún rastro observable: no
+    publica evento, no marca ningún campo, y el barrido renueva awaitingSince antes de cada consulta, así que no se
+    cumple el cierre anterior de esta clase («un awaitingSince viejo es la señal de operación»). Un cobro en
+    capturing, canceling o refunding anómalo para siempre no se distingue de uno que entró en vuelo hace un minuto,
+    y el consumidor que recibió 200 con el cobro en vuelo nunca se entera de nada.'
+  severity: risk
+  state: decided
+  reason: 'Aceptado (v0.2.4): la señal de la anomalía es operativa (el log o la métrica que ponga el generador al consultar), no contrato. Un campo o un evento de anomalía cambiaría la respuesta o los eventos (minor) por un caso que el consumidor no puede resolver. Queda en Supuestos y limitaciones.'
+- class: 13
+  unit: sweepPendingPayments
+  what: 'Las reglas nombran cuatro respuestas de la pasarela al consultar: un desenlace, no lo conoce, no recibió la
+    acción y la rechazó. Falta una quinta: la pasarela conoce la acción y dice que sigue en curso (una devolución
+    pendiente en la pasarela, una captura en proceso, un cobro en pending que todavía procesa). Lo razonable es
+    dejarlo como estaba y volver a consultar, pero no está escrito, y quien genere puede leerlo como «no la recibió»
+    y devolver el cobro a su origen.'
+  severity: risk
+  state: decided
+  reason: 'Decidido (v0.2.4): regla nueva en sweepPendingPayments. Si la pasarela dice que el cobro o la acción siguen en curso, el cobro se queda como estaba y se vuelve a consultar; nunca cuenta como que no la recibió.'
+- class: 18
+  unit: capture
+  what: 'La regla de la 0.2.4 «si no contesta, 200 con el cobro en vuelo» (también en void y refund) no define qué
+    cuenta como «no contesta». Una respuesta de error de la pasarela que no confirma ni es un rechazo de negocio (un
+    5xx, un fallo de transporte después de enviar, un límite de peticiones, nuestras credenciales rechazadas) se
+    puede leer como un rechazo, y entonces el cobro vuelve a authorized (o captured) con CAPTURE_REJECTED (o
+    CANCEL_REJECTED, REFUND_REJECTED) aunque la pasarela quizá hizo la acción. Esa es justo la divergencia entre
+    servidores que la regla quería cerrar.'
+  severity: risk
+  state: decided
+  reason: 'Decidido (v0.2.4): regla nueva en capturePayment, cancelPayment y refundPayment. Todo lo que no sea una confirmación ni un rechazo de negocio explícito cuenta como que no contesta: 200 en vuelo y lo resuelve el barrido. Ante la duda no se revierte un estado de dinero. Lo cubre FL-REC-002.'
+- class: 7
+  unit: publishing.PaymentActionRejected
+  what: 'El barrido publica el mismo PaymentActionRejected cuando la pasarela rechazó la acción y cuando no la recibió
+    nunca, y la regla nueva de la 0.2.4 marca esa diferencia. El consumidor que recibió 200 con el cobro en vuelo no
+    sabe si le sirve repetir la acción tal cual (no la recibió) o si le volverán a decir que no (la rechazó). Esto no
+    lo cubre el cierre anterior («la capa no tiene vocabulario neutro para el motivo»): «no recibida» sí es neutro, y
+    ya existe como notReceived.'
+  severity: risk
+  state: decided
+  reason: 'Aceptado (v0.2.4): el consumidor reacciona igual en los dos casos. El cobro vuelve a su estado de origen y puede repetir la acción; en una devolución hace falta otro refundRequestId en los dos casos, porque la fallida no se reintenta con la misma clave. Añadir cause sería un cambio minor en el evento sin cambiar lo que hace nadie.'

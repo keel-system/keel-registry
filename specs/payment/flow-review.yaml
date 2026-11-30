@@ -61,4 +61,52 @@ findings:
       la respuesta de la pasarela (el desenlace refunded solo recibe un importe; docs/dsl/payments.md § outcomes).
     proposal: Reescribir esa frase del Then 10 en los términos de la regla nueva; los valores afirmados no cambian.
     resolution: scenario
-    sealAfter: 9ac268ef41e8a97b8b3579c749d87a4fb19982a9ad2b1d2ed0ca4d2efc07488a
+    sealAfter: 2defcddb6cf0017f4942e2f37af344429aaf3c7991a595d93069e5f8c31d53fb
+  - flow: FL-STL-003
+    step: "Orden de evaluación 3"
+    kind: evaluation-order
+    artifact: use-cases.cancelPayment.errors.PAYMENT_NOT_CANCELABLE
+    evidence: >-
+      Hallazgo de la generación keel-nest sobre la v0.2.3 (design-gaps.yaml). El punto 3 del orden decía «Está en
+      authorized o actionRequired → PAYMENT_NOT_CANCELABLE», al revés de la regla: el error salta cuando el cobro
+      NO está en authorized, actionRequired, canceling ni canceled (los dos últimos ya los resuelve la repetición
+      del punto 2).
+    proposal: Redactar el punto 3 como «No está en authorized ni en actionRequired → PAYMENT_NOT_CANCELABLE».
+    resolution: scenario
+    sealAfter: 56579ce0875cfcc8b0e17f3bcc4b294ac54f80574d1c3318c4b4174f27710d09
+  - flow: FL-REC-002
+    step: "Then 5"
+    kind: response-shape
+    artifact: use-cases.refundPayment.rules
+    evidence: >-
+      Hallazgo de la generación keel-spring sobre la v0.2.3 (design-gaps.yaml). El Then 4 afirma el 200 con el
+      cobro en canceling de una anulación sin respuesta, pero el Then 5 no dice qué responde la devolución
+      sin respuesta, y la regla tampoco lo decía. La v0.2.4 lo declara en refundPayment (y en capturePayment y
+      cancelPayment): 200 con el cobro en el estado en vuelo y awaitingSince estampado.
+    proposal: Afirmar en el Then 5 el 200 con el cobro en refunding, awaitingSince no nulo y rf-020 en pending.
+    resolution: scenario
+    sealAfter: 2defcddb6cf0017f4942e2f37af344429aaf3c7991a595d93069e5f8c31d53fb
+  - flow: FL-REC-002
+    step: "Then 2b"
+    kind: other
+    artifact: use-cases.capturePayment.rules
+    evidence: >-
+      Hallazgo del barrido de huecos de la v0.2.4 (gaps.yaml, clase 18 sobre capture). La regla «si no contesta»
+      no definía qué cuenta como no contestar, y un 5xx se podía leer como rechazo (CAPTURE_REJECTED, vuelta a
+      authorized). La v0.2.4 declara que todo lo que no sea una confirmación ni un rechazo de negocio explícito
+      cuenta como que no contesta, y ningún flujo lo ejercitaba.
+    proposal: Añadir a FL-REC-002 una captura de ch-315 a la que la pasarela responde 5xx y afirmar 200 en capturing sin PaymentActionRejected.
+    resolution: scenario
+    sealAfter: 2defcddb6cf0017f4942e2f37af344429aaf3c7991a595d93069e5f8c31d53fb
+  - flow: FL-REC-005
+    step: "Given, Then 4"
+    kind: other
+    artifact: use-cases.sweepPendingPayments.rules
+    evidence: >-
+      Hallazgo de la generación keel-dotnet sobre la v0.2.3 (design-gaps.yaml). La regla solo decía qué pasa
+      con un cobro en pending que la pasarela no conoce; el scaffolding aplicaba markFailed(notReceived) en
+      cualquier estado, que fallaría un cobro en actionRequired o canceling que sí existe. La v0.2.4 declara que
+      en esos estados es una anomalía: el cobro no cambia y se vuelve a consultar. Ningún flujo lo ejercitaba.
+    proposal: Añadir a FL-REC-005 un cobro ch-342 en actionRequired que la pasarela contesta como desconocido y afirmar que no cambia ni publica nada.
+    resolution: scenario
+    sealAfter: a43ac5c061bc8774d5ab5b150f8a7b8fea0520db7eaab365a3a5bc801bfa73e4
