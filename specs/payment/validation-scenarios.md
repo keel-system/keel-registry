@@ -1,7 +1,7 @@
 # payment — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/payment v0.2.4. Contrato de validación para la fase de generación.
+> specs/payment v0.3.0. Contrato de validación para la fase de generación.
 
 > **Un único diseño, cualquier pasarela.** Estos escenarios no nombran ninguna pasarela y tienen que
 > pasar igual con todas las que el generador ofrezca. Hablan de la **pasarela de prueba**: el doble
@@ -71,7 +71,8 @@
   diga otra. El arnés puede pedirle, antes del `When`, que **rechace** la siguiente operación (con un
   motivo), que **exija autenticación**, que **no conteste** (registrando o no lo que recibió), que
   **avise** de un desenlace de un cobro que ya conoce, que **dé otro importe** al completar una
-  devolución o que acepte un medio con un **resumen de tarjeta incompleto** (sin alguno de `brand`,
+  devolución, que conteste a una anulación (o, al consultarla, dé el cobro) como **ya capturado**, o
+  que acepte un medio con un **resumen de tarjeta incompleto** (sin alguno de `brand`,
   `last4`, `expMonth` o `expYear`). Un aviso de la pasarela va firmado como lo firma ella; el servidor nunca toma el
   desenlace de su contenido: se lo pregunta.
 - **El barrido**: `sweepPendingPayments` corre cada 5 minutos. Los escenarios que dependen de él no
@@ -86,8 +87,8 @@
 |-----------|--------|------------|
 | requestCharge | FL-CHG-001, FL-CHG-002, FL-CHG-003, FL-CHG-004, FL-CHG-005, FL-CHG-006, FL-CHG-007, FL-OBX-001 | **servidores (M2M)** |
 | capturePayment | FL-STL-001, FL-STL-002, FL-STL-007, FL-STL-009 | **servidores (M2M)** |
-| cancelPayment | FL-STL-003, FL-STL-004, FL-STL-007 | **servidores (M2M)** |
-| refundPayment | FL-STL-005, FL-STL-006, FL-STL-010, FL-REC-002 | **servidores (M2M)** |
+| cancelPayment | FL-STL-003, FL-STL-004, FL-STL-007, FL-STL-011 | **servidores (M2M)** |
+| refundPayment | FL-STL-005, FL-STL-006, FL-STL-010, FL-REC-002, FL-STL-011 | **servidores (M2M)** |
 | getPayment | FL-CHG-001, FL-CHG-003, FL-QRY-002 | **servidores (M2M)** |
 | getPaymentByChargeRequest | FL-CHG-001, FL-QRY-002 | **servidores (M2M)** |
 | listPaymentsByCustomer | FL-CHG-005, FL-QRY-001 | **servidores (M2M)** |
@@ -97,11 +98,11 @@
 | removePaymentMethod | FL-MTH-001, FL-MTH-003, FL-CHG-004 | **servidores (M2M)** |
 | markAuthorized | FL-CHG-001, FL-CHG-003, FL-REC-001 | interna; desenlace de la pasarela |
 | markActionRequired | FL-CHG-003, FL-STL-004 | interna; desenlace de la pasarela |
-| markCaptured | FL-STL-001, FL-STL-009, FL-REC-002 | interna; desenlace de la pasarela |
+| markCaptured | FL-STL-001, FL-STL-009, FL-REC-002, FL-STL-011 | interna; desenlace de la pasarela |
 | markFailed | FL-CHG-002, FL-REC-001, FL-REC-003 | interna; desenlace de la pasarela |
 | markCanceled | FL-STL-002, FL-STL-003, FL-STL-004, FL-STL-008, FL-REC-001, FL-REC-003 | interna; desenlace de la pasarela |
 | markRefunded | FL-STL-005, FL-REC-002 | interna; desenlace de la pasarela |
-| sweepPendingPayments | FL-REC-001, FL-REC-002, FL-REC-003, FL-REC-004, FL-REC-005, FL-CLU-001 | programada; efecto observable en el cobro y en `paymentEvents` |
+| sweepPendingPayments | FL-REC-001, FL-REC-002, FL-REC-003, FL-REC-004, FL-REC-005, FL-CLU-001, FL-STL-011 | programada; efecto observable en el cobro y en `paymentEvents` |
 | **outbox (canal indisponible y relay rendido)** | FL-OBX-001, FL-OBX-002 | los desenlaces |
 | **autorización (401 / 403)** | FL-SEC-001 | todas las operaciones expuestas |
 
@@ -114,6 +115,8 @@ La misma matriz leída por **mecanismo**:
 | Idempotencia de `savePaymentMethod` (`Idempotency-Key`) | FL-MTH-001 | FL-MTH-002 (a la vez) · FL-MTH-001 (repetición tras retirar el medio) |
 | Estados en vuelo | FL-STL-001 | FL-STL-007 (dos acciones a la vez) · FL-STL-009 (el aviso adelanta a la respuesta) · FL-REC-002 |
 | Vuelta al origen de una anulación (`cancelOrigin`) | FL-STL-003 | FL-STL-004 (desde `actionRequired`) · FL-REC-002 |
+| Anulación que llega tarde (`canceling → captured`) | FL-STL-011 | FL-STL-011 (lo descubre el barrido, con la anulación no recibida · captura conocida solo por el aviso) |
+| Escala del acumulado devuelto (`refundedAmount`) | FL-STL-005 | FL-STL-005 (tres decimales, en KWD) |
 | Aviso de la pasarela | FL-CHG-003 | FL-STL-008 (firma alterada) |
 | Reconciliación | FL-REC-001 | FL-REC-004 (no tocar lo recién en vuelo) · FL-REC-005 (sin respuesta, o un cobro ya conocido que la pasarela no reconoce) · FL-CLU-001 (dos réplicas) |
 | Plazo del 3DS | FL-REC-003 | FL-REC-003 (lo reciente no se anula) |
@@ -506,7 +509,7 @@ autorizado cuya captura la pasarela de prueba rechaza.
 **Orden de evaluación** (`capturePayment`):
 1. El cobro existe → `PAYMENT_NOT_FOUND` (`404`).
 2. Repetición: en `capturing`, `captured`, `refunding` o `refunded` → el cobro tal cual (`200`).
-3. Está en `authorized` → `PAYMENT_NOT_CAPTURABLE` (`409`).
+3. No está en `authorized` → `PAYMENT_NOT_CAPTURABLE` (`409`).
 4. Paso a `capturing` → `CONCURRENT_MODIFICATION` (`409`) si otra petición del consumidor lo cambió.
 5. La pasarela: caducada → `AUTHORIZATION_EXPIRED` (`409`); otro rechazo → `CAPTURE_REJECTED`
    (`422`); el cambio de estado y el evento se confirman igual.
@@ -520,8 +523,9 @@ pasarela de prueba rechaza.
 **When**: `cancelPayment` — `POST /api/v1/payments/<p70>/cancel`, dos veces.
 
 **Then**:
-1. La primera: status `200` con el cobro en `status: "canceled"`, `awaitingSince: null` y
-   `cancelOrigin: null`.
+1. La primera: status `200` con el cobro en `status: "canceled"`, `awaitingSince: null`,
+   `cancelOrigin: null` y el **mismo** `gatewayPaymentId` que tenía autorizado: `markCanceled` no
+   reemplaza el que el cobro ya tenía.
 2. `paymentEvents` recibe **exactamente un** `PaymentCanceled` con `data` `{ paymentId: <p70>,
    chargeRequestId: "ch-070", customerRef: "cus-1", amount: 20.00, currency: "EUR",
    requested: true }`.
@@ -542,7 +546,8 @@ que no existe.
 2. Repetición: en `canceling` o `canceled` → el cobro tal cual (`200`).
 3. No está en `authorized` ni en `actionRequired` → `PAYMENT_NOT_CANCELABLE` (`409`).
 4. Paso a `canceling` → `CONCURRENT_MODIFICATION` (`409`).
-5. La pasarela: rechazo → `CANCEL_REJECTED` (`422`), con la vuelta a `cancelOrigin` confirmada.
+5. La pasarela: rechazo → `CANCEL_REJECTED` (`422`), con la vuelta a `cancelOrigin` confirmada; ya
+   capturado → `markCaptured` y el cobro en `captured` (`200`, FL-STL-011).
 
 ### FL-STL-004: se anula un cobro que espera la autenticación del cliente
 
@@ -617,6 +622,19 @@ registra la clave de idempotencia con la que recibe cada devolución.
 8. La captura, con la credencial de máquina del cliente `checkout`: status `200` con el cobro tal
    cual (`refunded`): ya estaba capturado.
 
+**When**: sobre un cobro `ch-005` de **5.000 KWD** capturado, `refundPayment` con `{ "refundRequestId":
+"rf-005", "amount": 1.235 }`, y después `rf-006` sin `amount`.
+
+**Then**:
+9. La primera: status `200` con el cobro en `captured` y `refundedAmount: 1.235`, **no** `1.24`:
+   el acumulado tiene la escala de los importes que suma (3 decimales), y `paymentEvents` recibe
+   **exactamente un** `PaymentRefunded` con `data` `{ paymentId, chargeRequestId: "ch-005",
+   customerRef: "cus-1", refundRequestId: "rf-005", refundAmount: 1.235, refundedAmount: 1.235,
+   currency: "KWD", status: "captured" }`.
+10. La segunda: status `200` con el cobro en `refunded`, `refundedAmount: 5.000` y `rf-006` en
+   `succeeded` con `amount: 3.765`: lo que quedaba se calcula sin redondear, y el cobro llega a
+   `refunded` porque lo devuelto iguala exactamente a lo cobrado.
+
 ### FL-STL-006: lo que no se puede devolver
 
 **Given**: un cobro `ch-090` capturado por 15.00 EUR, un cobro `ch-091` capturado cuya devolución la
@@ -655,7 +673,7 @@ tres con `amount: 1.00` y claves que el flujo no ha usado.
 2. Repetición: el `refundRequestId` ya existe sobre este cobro y la petición trae un `amount` igual a
    su `requestedAmount` o lo omite → el cobro tal cual (`200`); con otro importe o sobre otro cobro →
    `REFUND_REQUEST_CONFLICT` (`409`). Se compara con lo pedido, no con lo que informó la pasarela.
-3. Está en `captured` → `PAYMENT_NOT_REFUNDABLE` (`409`).
+3. No está en `captured` → `PAYMENT_NOT_REFUNDABLE` (`409`).
 4. Decimales según la moneda del cobro → `AMOUNT_SCALE_INVALID` (`400`).
 5. No supera lo que queda por devolver → `REFUND_AMOUNT_EXCEEDED` (`422`).
 6. Paso a `refunding` → `CONCURRENT_MODIFICATION` (`409`), salvo que al releer el cobro ya tenga una
@@ -733,6 +751,51 @@ credencial de máquina del cliente `backoffice`.
 5. `getPayment` sobre `ch-131` tiene una sola devolución `rf-031`, con el `requestedAmount` de la
    petición que respondió `200`, y la pasarela ha recibido una sola devolución.
 
+### FL-STL-011: la anulación llega tarde, y el cobro ya estaba capturado
+
+**Given**: un cobro `ch-140` autorizado y la pasarela de prueba configurada para contestar a su
+anulación que el cobro **ya estaba capturado**; otro cobro `ch-141` autorizado y la pasarela
+configurada para no contestar a su anulación y, cuando se le consulte, dar el cobro por capturado
+**y** la anulación por no recibida; y un tercer cobro `ch-142` autorizado.
+
+**When**: `cancelPayment` sobre `ch-140`.
+
+**Then**:
+1. Status `200` con el cobro en `status: "captured"`, `awaitingSince: null`, `cancelOrigin: null`,
+   `customerAction: null` y `actionRequiredSince: null`: el dinero se cobró, y la anulación no llegó
+   a tiempo. No es un rechazo: no responde `CANCEL_REJECTED`.
+2. `paymentEvents` recibe **exactamente un** `PaymentCaptured` con `data` `{ paymentId,
+   chargeRequestId: "ch-140", customerRef: "cus-1", amount: 10.00, currency: "EUR" }`, y **ningún**
+   `PaymentCanceled` ni `PaymentActionRejected` para `ch-140`.
+
+**When**: `cancelPayment` otra vez sobre `ch-140`, y después `refundPayment` sobre `ch-140` con
+`{ "refundRequestId": "rf-140" }`.
+
+**Then**:
+3. La anulación: status `409` con `PAYMENT_NOT_CANCELABLE`: `captured` no es un estado de la
+   repetición de una anulación, y la pasarela no recibe otra anulación.
+4. La devolución: status `200` con el cobro en `refunded` y `refundedAmount: 10.00`: es un cobro
+   capturado como cualquier otro.
+
+**When**: `cancelPayment` sobre `ch-141`; se envejece su marca de espera y pasa un ciclo del barrido.
+
+**Then**:
+5. La anulación responde `200` con el cobro en `canceling` y `cancelOrigin: "authorized"`.
+6. Tras el barrido, `getPayment` sobre `ch-141` responde `status: "captured"`, `awaitingSince: null`
+   y `cancelOrigin: null`, y `paymentEvents` recibe **exactamente un** `PaymentCaptured` para
+   `ch-141` y ningún `PaymentCanceled` ni `PaymentActionRejected`. Manda el estado final del cobro
+   en la pasarela: que la anulación no se recibiera no lo devuelve a `authorized`. El barrido no lo
+   vuelve a consultar: ya no espera nada.
+
+**When**: la pasarela de prueba avisa de que capturó `ch-142`, que aquí sigue en `authorized` (nadie
+pidió capturarlo desde este servicio, como una captura que el barrido dio por no recibida y que la
+pasarela acabó haciendo).
+
+**Then**:
+7. En ≤ 10 s `getPayment` sobre `ch-142` responde `status: "captured"` con el **mismo**
+   `gatewayPaymentId` que tenía, y `paymentEvents` recibe **exactamente un** `PaymentCaptured` para
+   `ch-142`.
+
 ## Consultas
 
 ### FL-QRY-001: los cobros de un titular, paginados
@@ -806,8 +869,9 @@ cuenta.
 **Then**:
 4. `ch-301`: `status: "failed"`, `failureReason: "notReceived"`, `gatewayPaymentId: null`, y
    `paymentEvents` recibe **exactamente un** `PaymentFailed` con `failureReason: "notReceived"`.
-5. `ch-302`: `status: "canceled"`, y `paymentEvents` recibe **exactamente un** `PaymentCanceled`
-   con `requested: false`.
+5. `ch-302`: `status: "canceled"` con `gatewayPaymentId` no nulo —el que informa el desenlace, porque
+   el cobro no tenía uno—, y `paymentEvents` recibe **exactamente un** `PaymentCanceled` con
+   `requested: false`.
 
 ### FL-REC-002: acciones cuya respuesta se pierde, o que la pasarela nunca recibió
 

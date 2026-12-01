@@ -1,7 +1,7 @@
-reviewedAt: 0.2.2
-passes: 3
-scenariosSha256: a76afc5d7ced2c1ba90f4193d359f028a7eb09e0c0ef6acb8bee1375aef88c5a
-conventionsSha256: 4d66fc7fb9e8f0e8590630b160b51976d27590cfb11fd36a064408ade1c44b0f
+reviewedAt: 0.3.0
+passes: 2
+scenariosSha256: 81f0f509d165934cb0b76582450470c863e863eeaf21ef99be04ef34b2d7f2dc
+conventionsSha256: 72fc2dbb2f02c9d80adc5ba018c699ae4a71b55eb841b0d609c4d07654491380
 flows:
   - { id: FL-MTH-001, sha256: f8fe8d4b9f32779ad69006a0724c1562153069c73b037623e003f507cec1d881 }
   - { id: FL-MTH-002, sha256: 9e0f3197e4522f6963cb40ce4a84c682783067842cbf277099881d5203384821 }
@@ -15,98 +15,25 @@ flows:
   - { id: FL-CHG-006, sha256: f53537e0f64ad8bbfa15f7491772b8d81ac60e21925fe9111775e69db249d666 }
   - { id: FL-CHG-007, sha256: 5e42ef00b8817e8103e0d59a9e87018456b5669d66ded555bf9fae0688c2ce54 }
   - { id: FL-STL-001, sha256: 185933e6754bf8dbbdce23af1a69826901327a87ece179430af25d359cccf2ae }
-  - { id: FL-STL-002, sha256: 4c3e9261a6c1084e73de0a733fb536b99bca57323e26b0c67ea997b48a1e9f75 }
-  - { id: FL-STL-003, sha256: c512cf07c399798b6a7001ffa345e076659f7b7fa2d4bd1d35d848185b0fcf37 }
+  - { id: FL-STL-002, sha256: f807da80d10772556710762f63168fea01ba47251973f5234244ecf704fa0fab }
+  - { id: FL-STL-003, sha256: cf1cf58957ddeb8919ec10f0510c65c62e188a3fe7a276b71563f20ffbf39ee9 }
   - { id: FL-STL-004, sha256: a227e9a5a22253e0acbf4de1a3cee631c90c4ae7f835108d15b3f67623fe1f9f }
-  - { id: FL-STL-005, sha256: 30c0172e7a06cbd4f400b589abb1e3942914f8763325219d92565e0ed59a69c5 }
-  - { id: FL-STL-006, sha256: 316678fce0d634b6cfe4334351788806209df7f1c7fed122c4e3147855a12726 }
+  - { id: FL-STL-005, sha256: f35cc8288043857a6c2b4cf415e271c1da23f7c7087494751b9aa29968fff0f0 }
+  - { id: FL-STL-006, sha256: 93f654d417a7096d23fc0f964e2babb1f904c99b4c824da92ad9c135dd041f9a }
   - { id: FL-STL-007, sha256: ccf36405c0fd01026df8e2ef261405d61f5a457f9fc03051dab8f07ec788aef1 }
   - { id: FL-STL-008, sha256: 92fb81417a6f4a9808de1ddc6589ae535a19c66f6261b12d4b0a0dd3f9df2707 }
   - { id: FL-STL-009, sha256: c0472118c8c7917828a0d1ac815afe2b295edd56ac2a3a9d5dbd29e19f7fadd6 }
   - { id: FL-STL-010, sha256: dbc994996f0f468ae5e6b9ef410c77f5dde782e4f0416bfded11f8d4beaf8375 }
+  - { id: FL-STL-011, sha256: 5a70fbcd64d66ef5c46107ac249913f0d12939fd49a857ee12286279e7416a04 }
   - { id: FL-QRY-001, sha256: bf6346a87bc4c938f35ea9a21ffc7e4547ad8f1dcd38eb795c4f0319379aeaec }
   - { id: FL-QRY-002, sha256: c2a34b6b3b37321409e747be53b8f88233914fa5fcf49408744aa164168cc3ba }
-  - { id: FL-REC-001, sha256: 261a7e03a4a5f64eff1c6e12f6a9ba1a0c263523e69e53c1386555c0ca461eec }
-  - { id: FL-REC-002, sha256: d4a40190d8ca68a57ece4eb9a91731d69636e177bf64f32da4e2ebae4de7d1ed }
+  - { id: FL-REC-001, sha256: 30a3de1998ffa54861f80d79da0e5ba325278922148e72f3e4a6007d25994e4f }
+  - { id: FL-REC-002, sha256: 2defcddb6cf0017f4942e2f37af344429aaf3c7991a595d93069e5f8c31d53fb }
   - { id: FL-REC-003, sha256: 30520ad098279eac3ce0725f6abc1e27e6658dff824bd6e5b3e09dd9b2aada7a }
   - { id: FL-REC-004, sha256: 3e285bcc09a51f33d2e39c42468d436ab910390f58d671ca2caf10c82ec19972 }
-  - { id: FL-REC-005, sha256: 9777d5fa9917e7ebc258e8195b8d7cc18b386d09c1907da1bdfb32c0f466ae16 }
+  - { id: FL-REC-005, sha256: a43ac5c061bc8774d5ab5b150f8a7b8fea0520db7eaab365a3a5bc801bfa73e4 }
   - { id: FL-CLU-001, sha256: 004089e7c5b483e93f3a6890e4fb94eb4f84067ed278dfcf56fef494fcf25b8a }
   - { id: FL-OBX-001, sha256: 6e147814164eceb5ac12dbd9013bbc20b960a29d4a70512542c1b329b2fb2efb }
   - { id: FL-OBX-002, sha256: 936a5d8dd9f89146a05fb46ca17f1beeb9d06ab6a0660d2e303d87d2df168a67 }
   - { id: FL-SEC-001, sha256: ebde0d22207f2f7ab30dcf65c92d79b61592ef66bdefe24b4b6ffcc1f63fe2fc }
-findings:
-  - flow: FL-STL-005
-    step: "Then 3, Then 5"
-    kind: unobservable
-    artifact: payments.refund.reference
-    evidence: >-
-      La v0.2.3 declara refund.reference: refundRequestId, así que cada devolución llega a la pasarela con su
-      propia clave (<chargeRequestId>:refund:<refundRequestId>, docs/dsl/payments.md § refund). El flujo, en su
-      versión de la v0.2.2, encadena rf-001 y rf-002 sobre el mismo cobro pero no afirma con qué clave llega cada
-      una, que es justo lo que OBL-PAYMENTS-REFUND-REFERENCE protege.
-    proposal: >-
-      Decir en el Given que la pasarela de prueba registra la clave de cada devolución, y afirmar
-      ch-001:refund:rf-001 en el Then 3 y ch-001:refund:rf-002, distinta de la anterior, en el Then 5.
-    resolution: scenario
-    sealAfter: e540c2db671af0e4d24b52b972f1255f6e514790ca19401fd9d9221f57c8cdb0
-  - flow: FL-REC-002
-    step: "Then 10"
-    kind: other
-    artifact: use-cases.markRefunded.rules
-    evidence: >-
-      El Then 10 de la v0.2.2 dice que, si la pasarela solo diera el total devuelto, el importe de la devolución
-      sería ese total menos lo ya devuelto, como si lo calculara la operación. La v0.2.3 reescribe la regla:
-      markRefunded recibe siempre el importe de esta devolución, y convertir un acumulado le toca a quien traduce
-      la respuesta de la pasarela (el desenlace refunded solo recibe un importe; docs/dsl/payments.md § outcomes).
-    proposal: Reescribir esa frase del Then 10 en los términos de la regla nueva; los valores afirmados no cambian.
-    resolution: scenario
-    sealAfter: 2defcddb6cf0017f4942e2f37af344429aaf3c7991a595d93069e5f8c31d53fb
-  - flow: FL-STL-003
-    step: "Orden de evaluación 3"
-    kind: evaluation-order
-    artifact: use-cases.cancelPayment.errors.PAYMENT_NOT_CANCELABLE
-    evidence: >-
-      Hallazgo de la generación keel-nest sobre la v0.2.3 (design-gaps.yaml). El punto 3 del orden decía «Está en
-      authorized o actionRequired → PAYMENT_NOT_CANCELABLE», al revés de la regla: el error salta cuando el cobro
-      NO está en authorized, actionRequired, canceling ni canceled (los dos últimos ya los resuelve la repetición
-      del punto 2).
-    proposal: Redactar el punto 3 como «No está en authorized ni en actionRequired → PAYMENT_NOT_CANCELABLE».
-    resolution: scenario
-    sealAfter: 56579ce0875cfcc8b0e17f3bcc4b294ac54f80574d1c3318c4b4174f27710d09
-  - flow: FL-REC-002
-    step: "Then 5"
-    kind: response-shape
-    artifact: use-cases.refundPayment.rules
-    evidence: >-
-      Hallazgo de la generación keel-spring sobre la v0.2.3 (design-gaps.yaml). El Then 4 afirma el 200 con el
-      cobro en canceling de una anulación sin respuesta, pero el Then 5 no dice qué responde la devolución
-      sin respuesta, y la regla tampoco lo decía. La v0.2.4 lo declara en refundPayment (y en capturePayment y
-      cancelPayment): 200 con el cobro en el estado en vuelo y awaitingSince estampado.
-    proposal: Afirmar en el Then 5 el 200 con el cobro en refunding, awaitingSince no nulo y rf-020 en pending.
-    resolution: scenario
-    sealAfter: 2defcddb6cf0017f4942e2f37af344429aaf3c7991a595d93069e5f8c31d53fb
-  - flow: FL-REC-002
-    step: "Then 2b"
-    kind: other
-    artifact: use-cases.capturePayment.rules
-    evidence: >-
-      Hallazgo del barrido de huecos de la v0.2.4 (gaps.yaml, clase 18 sobre capture). La regla «si no contesta»
-      no definía qué cuenta como no contestar, y un 5xx se podía leer como rechazo (CAPTURE_REJECTED, vuelta a
-      authorized). La v0.2.4 declara que todo lo que no sea una confirmación ni un rechazo de negocio explícito
-      cuenta como que no contesta, y ningún flujo lo ejercitaba.
-    proposal: Añadir a FL-REC-002 una captura de ch-315 a la que la pasarela responde 5xx y afirmar 200 en capturing sin PaymentActionRejected.
-    resolution: scenario
-    sealAfter: 2defcddb6cf0017f4942e2f37af344429aaf3c7991a595d93069e5f8c31d53fb
-  - flow: FL-REC-005
-    step: "Given, Then 4"
-    kind: other
-    artifact: use-cases.sweepPendingPayments.rules
-    evidence: >-
-      Hallazgo de la generación keel-dotnet sobre la v0.2.3 (design-gaps.yaml). La regla solo decía qué pasa
-      con un cobro en pending que la pasarela no conoce; el scaffolding aplicaba markFailed(notReceived) en
-      cualquier estado, que fallaría un cobro en actionRequired o canceling que sí existe. La v0.2.4 declara que
-      en esos estados es una anomalía: el cobro no cambia y se vuelve a consultar. Ningún flujo lo ejercitaba.
-    proposal: Añadir a FL-REC-005 un cobro ch-342 en actionRequired que la pasarela contesta como desconocido y afirmar que no cambia ni publica nada.
-    resolution: scenario
-    sealAfter: a43ac5c061bc8774d5ab5b150f8a7b8fea0520db7eaab365a3a5bc801bfa73e4
+findings: []

@@ -1,6 +1,6 @@
 # Manual de uso por actor de payment
 
-> specs/payment v0.2.4. Generado con `keel describe payment --manual`: no se edita, se cambia el diseño y se vuelve a generar.
+> specs/payment v0.3.0. Generado con `keel describe payment --manual`: no se edita, se cambia el diseño y se vuelve a generar.
 
 ## Actores
 
@@ -43,7 +43,7 @@ Backend de atención al cliente: consulta cobros y hace devoluciones.
 |---|---|---|
 | [markAuthorized](#markauthorized) | el desenlace authorized del cobro | Payment: pending, actionRequired → authorized |
 | [markActionRequired](#markactionrequired) | el desenlace actionRequired del cobro | Payment: pending → actionRequired |
-| [markCaptured](#markcaptured) | el desenlace captured del cobro | Payment: capturing → captured |
+| [markCaptured](#markcaptured) | el desenlace captured del cobro | Payment: capturing, canceling, authorized → captured |
 | [markFailed](#markfailed) | el desenlace failed del cobro | Payment: pending, actionRequired, canceling → failed |
 | [markCanceled](#markcanceled) | el desenlace canceled del cobro | Payment: pending, actionRequired, authorized, capturing, canceling → canceled |
 | [markRefunded](#markrefunded) | el desenlace refunded del cobro | Payment: refunding → captured; Payment: refunding → refunded |
@@ -90,6 +90,7 @@ Captura entero el importe de un cobro autorizado.
 - Regla: Si la pasarela captura, se aplica markCaptured; si no contesta, el cobro se queda en capturing, la operación responde 200 con el cobro en capturing (awaitingSince estampado) y lo resuelve el barrido.
 - Regla: Cuenta como que la pasarela no contesta todo lo que no sea una confirmación ni un rechazo de negocio explícito de la pasarela (un fallo de transporte, un error del lado de la pasarela, un límite de peticiones, nuestras credenciales rechazadas): ante la duda no se revierte el cobro, se responde en vuelo y lo resuelve el barrido.
 - Regla: Si la pasarela rechaza porque la autorización ya caducó, se aplica markCanceled y responde AUTHORIZATION_EXPIRED.
+- Regla: Si la pasarela da a la vez el estado final del cobro y una respuesta sobre la captura, manda el estado final del cobro (captured, canceled o failed): un rechazo de la captura solo se aplica si allí el cobro sigue autorizado.
 - Regla: Si la pasarela rechaza por otro motivo, el cobro vuelve a authorized, se vacía awaitingSince, se publica PaymentActionRejected y responde CAPTURE_REJECTED.
 - Regla: Si al aplicar el desenlace el cobro ya salió de su estado en vuelo por otra vía (el aviso de la pasarela o el barrido), se relee y se responde el cobro tal como esté, sin error; CONCURRENT_MODIFICATION queda para dos peticiones del consumidor que se cruzan.
 - Regla: Un rechazo de la pasarela confirma el cambio de estado y el evento aunque la operación responda con error.
@@ -110,10 +111,13 @@ Anula un cobro autorizado o que espera la autenticación del cliente, sin captur
 - Tipo: command · `POST /api/v1/payments/{id}/cancel`
 - Cambia de estado: Payment: authorized, actionRequired → canceling; Payment: canceling → authorized; Payment: canceling → actionRequired
 - Regla: La repetición se comprueba antes que cualquier otra guarda: si el cobro ya está en canceling o canceled, se devuelve tal cual (200) sin volver a llamar a la pasarela.
+- Regla: Un cobro que salió de canceling a captured o a failed ya no es una repetición de la anulación: su reintento responde PAYMENT_NOT_CANCELABLE con el estado real, igual que una anulación nueva sobre ese cobro. El consumidor lo supo por la primera respuesta, por PaymentCaptured o PaymentFailed, o lo lee con getPayment; responder 200 obligaría a guardar quién pidió anular.
 - Regla: El cobro pasa a canceling antes de llamar a la pasarela: estampa awaitingSince, anota en cancelOrigin el estado del que sale y conserva customerAction y actionRequiredSince si venía de actionRequired.
 - Regla: Si la pasarela anula, se aplica markCanceled; si no contesta, el cobro se queda en canceling, la operación responde 200 con el cobro en canceling (awaitingSince estampado) y lo resuelve el barrido.
 - Regla: Cuenta como que la pasarela no contesta todo lo que no sea una confirmación ni un rechazo de negocio explícito de la pasarela (un fallo de transporte, un error del lado de la pasarela, un límite de peticiones, nuestras credenciales rechazadas): ante la duda no se revierte el cobro, se responde en vuelo y lo resuelve el barrido.
 - Regla: Si la pasarela responde que el cobro ya terminó fallido (p. ej. el cliente falló la autenticación), se aplica markFailed con su motivo y la operación responde 200 con el cobro en failed.
+- Regla: Si la pasarela responde que el cobro ya estaba capturado (la anulación no llegó a tiempo), se aplica markCaptured, que publica PaymentCaptured, y la operación responde 200 con el cobro en captured. No es un rechazo de la anulación: no se publica PaymentActionRejected ni se responde CANCEL_REJECTED.
+- Regla: Si la pasarela da a la vez el estado final del cobro y una respuesta sobre la anulación, manda el estado final del cobro (captured, canceled o failed): un rechazo de la anulación solo se aplica si allí el cobro sigue en el estado de cancelOrigin.
 - Regla: Si la pasarela rechaza la anulación, el cobro vuelve al estado que dice cancelOrigin (con awaitingSince renovado y el mismo actionRequiredSince de antes si vuelve a actionRequired, vacío si vuelve a authorized), se vacía cancelOrigin, se publica PaymentActionRejected y responde CANCEL_REJECTED.
 - Regla: Si al aplicar el desenlace el cobro ya salió de su estado en vuelo por otra vía (el aviso de la pasarela o el barrido), se relee y se responde el cobro tal como esté, sin error; CONCURRENT_MODIFICATION queda para dos peticiones del consumidor que se cruzan.
 - Regla: Un rechazo de la pasarela confirma el cambio de estado y el evento aunque la operación responda con error.
@@ -188,7 +192,8 @@ Registra que la pasarela autorizó el cobro.
 
 - Tipo: command · no se llama por HTTP
 - Cambia de estado: Payment: pending, actionRequired → authorized
-- Regla: Guarda gatewayPaymentId y vacía awaitingSince, customerAction y actionRequiredSince.
+- Regla: Vacía awaitingSince, customerAction y actionRequiredSince.
+- Regla: Guarda gatewayPaymentId solo si el cobro no tenía uno; si llega uno distinto del guardado, se ignora y se conserva el guardado (la misma regla en todos los desenlaces).
 - Regla: Si el cobro ya no está en pending ni actionRequired, no hace nada y no es un error.
 
 | Error | HTTP | Cuándo |
@@ -202,7 +207,8 @@ Registra que el cobro necesita una acción del cliente (3DS) para completarse.
 
 - Tipo: command · no se llama por HTTP
 - Cambia de estado: Payment: pending → actionRequired
-- Regla: Guarda gatewayPaymentId y customerAction, y estampa awaitingSince y actionRequiredSince.
+- Regla: Guarda customerAction, y estampa awaitingSince y actionRequiredSince.
+- Regla: Guarda gatewayPaymentId solo si el cobro no tenía uno; si llega uno distinto del guardado, se ignora y se conserva el guardado (la misma regla en todos los desenlaces).
 - Regla: Si el cobro ya no está en pending, no hace nada y no es un error.
 
 | Error | HTTP | Cuándo |
@@ -215,14 +221,17 @@ Registra que el cobro necesita una acción del cliente (3DS) para completarse.
 Registra que la pasarela capturó el cobro.
 
 - Tipo: command · no se llama por HTTP
-- Cambia de estado: Payment: capturing → captured
-- Regla: Vacía awaitingSince.
-- Regla: Si el cobro ya no está en capturing, no hace nada y no es un error.
+- Cambia de estado: Payment: capturing, canceling, authorized → captured
+- Regla: Vacía awaitingSince; si el cobro venía de canceling, vacía además cancelOrigin, customerAction y actionRequiredSince.
+- Regla: Guarda gatewayPaymentId solo si el cobro no tenía uno; si llega uno distinto del guardado, se ignora y se conserva el guardado (la misma regla en todos los desenlaces).
+- Regla: Desde canceling, el cobro se capturó antes de que llegara la anulación: el dinero se cobró, y se publica PaymentCaptured como en cualquier captura.
+- Regla: Desde authorized, la pasarela capturó un cobro cuya captura aquí no estaba en vuelo (una captura que el barrido dio por no recibida y que la pasarela acabó haciendo): lo trae su aviso, y se publica PaymentCaptured.
+- Regla: Si el cobro no está en capturing, canceling ni authorized, no hace nada y no es un error.
 
 | Error | HTTP | Cuándo |
 |---|---|---|
 | `PAYMENT_NOT_FOUND` | 404 | No existe un cobro con ese chargeRequestId. |
-| `INVALID_STATE_TRANSITION` | 409 | La entidad no está en capturing. (lo pone el generador) |
+| `INVALID_STATE_TRANSITION` | 409 | La entidad no está en capturing, canceling, authorized. (lo pone el generador) |
 
 ### markFailed
 
@@ -230,7 +239,8 @@ Registra que el cobro falló, con el motivo en el vocabulario neutro.
 
 - Tipo: command · no se llama por HTTP
 - Cambia de estado: Payment: pending, actionRequired, canceling → failed
-- Regla: Guarda failureReason y gatewayPaymentId si llega, y vacía awaitingSince, customerAction, actionRequiredSince y cancelOrigin.
+- Regla: Guarda failureReason y vacía awaitingSince, customerAction, actionRequiredSince y cancelOrigin.
+- Regla: Guarda gatewayPaymentId solo si el cobro no tenía uno; si llega uno distinto del guardado, se ignora y se conserva el guardado (la misma regla en todos los desenlaces).
 - Regla: Si el cobro ya no está en pending, actionRequired ni canceling, no hace nada y no es un error.
 
 | Error | HTTP | Cuándo |
@@ -245,6 +255,7 @@ Registra que la autorización quedó anulada, a petición nuestra o porque la pa
 - Tipo: command · no se llama por HTTP
 - Cambia de estado: Payment: pending, actionRequired, authorized, capturing, canceling → canceled
 - Regla: Vacía awaitingSince, customerAction, actionRequiredSince y cancelOrigin.
+- Regla: Guarda gatewayPaymentId solo si el cobro no tenía uno; si llega uno distinto del guardado, se ignora y se conserva el guardado (la misma regla en todos los desenlaces). El caso que lo pide es una anulación que llega antes que la respuesta síncrona del cobro.
 - Regla: El evento lleva requested a true si el cobro venía de canceling (lo pidió el consumidor o venció el plazo del 3DS) y a false si lo cerró la pasarela por su cuenta.
 - Regla: Si el cobro ya está en canceled o en un estado que no admite la transición, no hace nada y no es un error.
 
@@ -260,6 +271,7 @@ Registra que la pasarela completó la devolución en curso del cobro.
 - Tipo: command · no se llama por HTTP
 - Cambia de estado: Payment: refunding → captured; Payment: refunding → refunded
 - Regla: La devolución en pending del cobro pasa a succeeded con el importe que informa la pasarela (que manda si difiere del pedido), y se vacía awaitingSince.
+- Regla: Guarda gatewayPaymentId solo si el cobro no tenía uno; si llega uno distinto del guardado, se ignora y se conserva el guardado (la misma regla en todos los desenlaces).
 - Regla: amount llega siempre como lo devuelto en esta devolución, nunca como el acumulado devuelto sobre el cobro: si la pasarela solo informa el acumulado, convertirlo es de quien traduce su respuesta o su aviso a este desenlace (el importe del propio objeto devolución de la pasarela), no de esta operación, que no recibe nada que le diga cuál de los dos es.
 - Regla: Si el importe informado supera lo que quedaba por devolver (amount menos refundedAmount antes de esta devolución), la devolución se registra por lo que quedaba: lo devuelto nunca supera lo cobrado.
 - Regla: El cobro pasa a refunded si refundedAmount llega a amount; si no, vuelve a captured.
@@ -281,6 +293,8 @@ Consulta a la pasarela los cobros que llevan más de 15 minutos esperando un des
 - Regla: Tras una parada recupera todo lo pendiente, sin límite de antigüedad.
 - Regla: Aplica el desenlace que diga la pasarela con su operación (markAuthorized, markActionRequired, markCaptured, markFailed, markCanceled, markRefunded).
 - Regla: Un cobro en pending que la pasarela no conoce se da por fallido con failureReason notReceived.
+- Regla: Un cobro en canceling que la pasarela da por capturado se cerró con markCaptured (pasa a captured y publica PaymentCaptured): la anulación no llegó a tiempo. No es un rechazo de la anulación.
+- Regla: Manda el estado final que la pasarela da al cobro (captured, canceled o failed) sobre lo que diga de la acción en vuelo: «no recibida» y «rechazada» solo se aplican si allí el cobro sigue en el estado del que salió la acción. Un cobro en canceling que la pasarela tiene capturado y cuya anulación nunca recibió pasa a captured, no vuelve a cancelOrigin.
 - Regla: Un cobro en actionRequired, capturing, canceling o refunding que la pasarela no conoce no es un desenlace sino una anomalía (la pasarela ya le dio un gatewayPaymentId): no se da por fallido ni cambia de estado, y se vuelve a consultar en la siguiente pasada en que supere el umbral, como si no hubiera contestado. No se confunde con que la pasarela conozca el cobro y diga que nunca recibió la acción en vuelo, que lo devuelve a su origen.
 - Regla: Si la pasarela conoce el cobro o la acción en vuelo y dice que sigue en curso (un cobro que aún procesa, una captura o una devolución pendientes en su lado), el cobro se queda como estaba y se vuelve a consultar en la siguiente pasada en que supere el umbral; nunca cuenta como que no la recibió.
 - Regla: Si la pasarela dice que una acción en vuelo fue rechazada, o que nunca la recibió, el cobro vuelve al estado del que salió (cancelOrigin en una anulación; una devolución pasa a failed) y se publica PaymentActionRejected. Al salir de canceling se vacía cancelOrigin. Al volver a authorized o captured se vacía awaitingSince; al volver a actionRequired se renueva, y actionRequiredSince conserva el de antes.

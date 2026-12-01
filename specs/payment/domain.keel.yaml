@@ -68,7 +68,7 @@ entities:
       actionRequiredSince: { type: timestamp, description: "Desde cuándo espera el cobro la autenticación del cliente; lo estampa markActionRequired al entrar en actionRequired desde pending, y no lo renuevan las consultas del barrido ni la vuelta a actionRequired desde canceling (se conserva el de antes). Es el reloj del plazo del 3DS." }
       cancelOrigin:     { type: enum, values: [authorized, actionRequired], description: "Estado del que salió el cobro al entrar en canceling; solo en canceling. Es a donde vuelve si la pasarela rechaza la anulación." }
       paymentMethodId:  { type: uuid, description: "Medio guardado con el que se cobró; vacío si se cobró con un token de un solo uso. Es un valor y no una relación: el medio vive dentro del agregado Wallet." }
-      refundedAmount:   { type: decimal, computed: Suma de los importes de las devoluciones del cobro en estado succeeded; cero si no hay ninguna. }
+      refundedAmount:   { type: decimal, constraints: { min: 0, scale: 3 }, computed: "Suma de los importes de las devoluciones del cobro en estado succeeded; cero si no hay ninguna. Tiene la escala de Amount, que es el tipo de sus sumandos; no es Amount porque vale cero sin devoluciones." }
       createdAt:        { type: timestamp, generated: true }
       updatedAt:        { type: timestamp, generated: true }
     relations:
@@ -78,9 +78,9 @@ entities:
       transitions:
         pending:        [authorized, actionRequired, failed, canceled]
         actionRequired: [authorized, failed, canceling, canceled]
-        authorized:     [capturing, canceling, canceled]
+        authorized:     [capturing, canceling, canceled, captured]
         capturing:      [captured, authorized, canceled]
-        canceling:      [canceled, authorized, actionRequired, failed]
+        canceling:      [canceled, authorized, actionRequired, failed, captured]
         captured:       [refunding]
         refunding:      [captured, refunded]
         refunded:       []

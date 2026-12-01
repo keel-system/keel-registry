@@ -1,7 +1,7 @@
 asyncapi: 3.0.0
 info:
   title: payment
-  version: 0.2.4
+  version: 0.3.0
   description: |-
     Cobra con tarjeta, a través de una pasarela intercambiable, los importes que le piden otros servidores — autorizar, capturar, anular y devolver —, y guarda medios de pago para cobrar sin el cliente presente.
 
@@ -146,7 +146,7 @@ components:
       name: PaymentCaptured
       title: PaymentCaptured
       contentType: application/json
-      summary: 'La pasarela capturó el cobro entero: está cobrado.'
+      summary: 'La pasarela capturó el cobro entero: está cobrado. También se publica si se pidió anular un cobro y la pasarela ya lo había capturado: la anulación no llegó a tiempo y el dinero se cobró.'
       correlationId:
         $ref: '#/components/correlationIds/keelCorrelationId'
       payload:
@@ -415,8 +415,9 @@ components:
           - $ref: '#/components/schemas/Amount'
           description: Importe devuelto según la pasarela (el amount de la devolución tras completarse, recortado a lo que quedaba), no el pedido.
         refundedAmount:
-          type: number
-          description: Total devuelto del cobro tras esta devolución.
+          allOf:
+          - $ref: '#/components/schemas/Amount'
+          description: Total devuelto del cobro tras esta devolución; siempre mayor que cero, porque la acaba de completar.
         currency:
           $ref: '#/components/schemas/CurrencyCode'
         status:

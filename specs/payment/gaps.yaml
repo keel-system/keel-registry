@@ -1,5 +1,5 @@
 reviewedBy: keel-gap-sweep
-reviewedAt: 0.2.4
+reviewedAt: 0.3.0
 coverage:
 - class: 1
   units:
@@ -708,3 +708,62 @@ findings:
   severity: risk
   state: decided
   reason: 'Aceptado (v0.2.4): el consumidor reacciona igual en los dos casos. El cobro vuelve a su estado de origen y puede repetir la acción; en una devolución hace falta otro refundRequestId en los dos casos, porque la fallida no se reintenta con la misma clave. Añadir cause sería un cambio minor en el evento sin cambiar lo que hace nadie.'
+- class: 1
+  unit: Payment
+  what: 'La 0.3.0 admite que la pasarela capture un cobro que aquí no está en capturing, pero solo le da camino desde
+    canceling. Un markCaptured (aviso o barrido) sobre un cobro en authorized no hace nada, por ejemplo una captura
+    que el barrido devolvió a authorized como no recibida y que la pasarela acabó haciendo. El cobro queda en
+    authorized con el dinero cobrado y sin PaymentCaptured, y el barrido no lo vuelve a mirar porque authorized no es
+    estado de espera. Lo mismo pasa con actionRequired → captured. Esto contradice el cierre del primer hallazgo de
+    esta clase: «todo desenlace que informe la pasarela tiene camino».'
+  severity: gap
+  state: decided
+  reason: 'Decidido (v0.3.0): authorized → captured, aplicada por markCaptured y publicando PaymentCaptured; la trae el aviso de la pasarela. actionRequired → captured no: con authorize-capture la pasarela no captura sin que se le pida. Lo cubre FL-STL-011.'
+- class: 2
+  unit: cancelPayment
+  what: 'La repetición por estado solo cubre canceling y canceled. Un reintento de cancelPayment después de que la
+    primera respuesta (o el barrido) dejara el cobro en captured con el desenlace nuevo recibe 409
+    PAYMENT_NOT_CANCELABLE, aunque la primera petición respondió 200. Una anulación que nunca se llegó a pedir sobre
+    un cobro capturado recibe el mismo 409, y el diseño no dice si se quiere así.'
+  severity: risk
+  state: decided
+  reason: 'Decidido (v0.3.0): se mantiene 409 PAYMENT_NOT_CANCELABLE para el reintento de una anulación que acabó en captured o failed, y se escribe en la regla de la repetición de cancelPayment. Es el estado real, el consumidor ya lo supo por la respuesta o por el evento, y responder 200 obligaría a guardar quién pidió anular. Lo fija FL-STL-011, punto 3.'
+- class: 3
+  unit: Payment
+  what: 'gatewayPaymentId sigue una política distinta en cada desenlace. markCanceled conserva el que ya había
+    (regla nueva). markFailed lo «guarda si llega», sin decir si pisa uno existente, cuando desde actionRequired o
+    canceling el cobro ya tiene uno. markCaptured lo exige como required y ninguna regla dice qué hace con él.
+    markAuthorized lo guarda también desde actionRequired, donde ya había uno, y markRefunded lo recibe opcional y
+    tampoco dice nada. Si la pasarela informa un id distinto del guardado, cada generador elegirá entre pisarlo,
+    conservarlo o tratarlo como anomalía.'
+  severity: gap
+  state: decided
+  reason: 'Decidido (v0.3.0): una sola regla en todos los desenlaces (markAuthorized, markActionRequired, markCaptured, markFailed, markCanceled, markRefunded): gatewayPaymentId se guarda solo si el cobro no tenía uno; uno distinto del guardado se ignora y se conserva el guardado.'
+- class: 7
+  unit: publishing.PaymentCaptured
+  what: 'El payload no distingue una captura pedida de un cobro que se capturó cuando se había pedido anularlo, ni
+    de uno que anuló el barrido por el plazo del 3DS. El consumidor que pidió la anulación y no recibió la respuesta
+    síncrona (la resolvió el barrido) recibe un PaymentCaptured sin saber que su anulación llegó tarde y que tiene
+    que servir el pedido o devolver. Si el cobro venía de actionRequired, además llega PaymentCaptured sin haber
+    llegado antes ningún PaymentAuthorized.'
+  severity: risk
+  state: decided
+  reason: 'Aceptado (v0.3.0): el payload de PaymentCaptured no cambia. El consumidor que pidió la anulación lo sabe por su propio estado y por la respuesta 200 en captured, o por getPayment; un campo cancelRequested sería una adición al evento que todo consumidor vería por un caso que ya puede deducir. actionRequired → captured no existe, así que no llega PaymentCaptured sin PaymentAuthorized previo. Queda en Supuestos y limitaciones.'
+- class: 13
+  unit: sweepPendingPayments
+  what: 'Para un cobro en canceling, la regla nueva («la pasarela lo da por capturado: markCaptured») y la de «la
+    pasarela conoce el cobro y dice que nunca recibió la acción: vuelve a cancelOrigin y PaymentActionRejected» pueden
+    darse a la vez. Si el cobro está capturado allí, la anulación tampoco se procesó, y el diseño no dice cuál gana.
+    Si se aplica la segunda, el cobro vuelve a authorized o actionRequired con el dinero ya cobrado.'
+  severity: risk
+  state: decided
+  reason: 'Decidido (v0.3.0): manda el estado final que la pasarela da al cobro (captured, canceled o failed); «no recibida» y «rechazada» solo se aplican si allí el cobro sigue en el estado de origen. Escrito en sweepPendingPayments, cancelPayment y capturePayment. Lo cubre FL-STL-011, punto 6.'
+- class: 16
+  unit: '3.2'
+  what: 'La entrada 3.2 de cancelPayment («idempotente por estado: canceling/canceled se devuelven tal cual», con el
+    porqué «mismo criterio que la captura») sube a since 0.3.0 con el reason sin cambios. Nada en el registro indica
+    que se volviera a preguntar con el desenlace nuevo canceling → captured delante, que es justo el que deja fuera
+    de la repetición la respuesta 200 en captured (hallazgo de clase 2 sobre cancelPayment).'
+  severity: risk
+  state: decided
+  reason: 'Decidido (v0.3.0): se volvió a preguntar la 3.2 de cancelPayment junto con el hallazgo de clase 2, y su chosen, discarded y reason se reescribieron con la decisión (409 con el estado real para captured y failed).'

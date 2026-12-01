@@ -1,196 +1,191 @@
 reviewedBy: keel-design-review
-reviewedAt: 0.2.4
+reviewedAt: 0.3.0
 findings:
 - id: REV-DOMAIN-VAGUE-INVARIANT
-  scope: domain.entities.Refund.invariants, domain.entities.Payment.invariants
+  scope: domain.entities.Payment.invariants, domain.entities.Refund.invariants, domain.entities.Wallet.invariants
   verdict: ok
   note: >-
-    Las invariantes de Refund se deciden mirando el estado actual o un cambio concreto: la nueva «El
-    requestedAmount de una devolución no cambia después de crearla» nombra el campo y la condición, y la de la
-    suma («la suma de los amount de las devoluciones succeeded y pending de un cobro nunca supera el amount del
-    cobro») sigue usando amount, que es lo que de verdad se devolvió. Las de Payment que quedan en prosa
-    (titularidad del medio, una sola devolución pending y solo en refunding, moneda inmutable, decimales ISO 4217)
-    son verificables. Observación menor, sin hallazgo: la description de Refund.amount empieza por «Importe
-    pedido», y desde v0.2.0 el importe pedido que no cambia es requestedAmount; el resto de la frase deja claro
-    que amount es el importe resuelto y después el informado, así que no hay dos lecturas.
+    Revisado de nuevo en v0.3.0: la evolución no toca ninguna invariante en prosa. Las de Payment (titularidad
+    del medio, una sola devolución pending y solo en refunding, moneda inmutable, decimales ISO 4217), las de
+    Refund (status gobernado por la raíz, succeeded/failed terminal, requestedAmount inmutable, decimales de la
+    moneda, suma de succeeded y pending no supera amount) y las del Wallet (10 active, un solo default) nombran
+    campo y condición y se deciden mirando el estado o un cambio concreto. La arista nueva canceling → captured
+    no añade invariante en prosa: lo que vacía al salir de canceling lo dicen los checks de Payment.
 - id: REV-DOMAIN-ENUM-NO-LIFECYCLE
   scope: domain.entities.Refund, domain.entities.PaymentMethod
   verdict: accepted
   note: >-
-    Refund.status (RefundStatus) y PaymentMethod.status (PaymentMethodStatus) no tienen lifecycle. El propio
-    diseño explica por qué en prosa: «El status de una devolución lo gobierna la raíz: nace en pending al entrar
-    el cobro en refunding, y pasa a succeeded o failed en el mismo cambio en que el cobro sale de refunding» y
-    «El status de un medio lo gobierna su Wallet: pasa de active a removed al retirarlo, y removed es terminal».
-    Son entidades internas y un lifecycle propio lo marcaría CHK-DOMAIN-INNER-LIFECYCLE. Las transiciones las
-    ejecutan refundPayment, markRefunded y sweepPendingPayments (Refund) y removePaymentMethod (PaymentMethod).
-    Nada de v0.2.0 cambia esto.
+    Sigue cierto en v0.3.0. Refund.status y PaymentMethod.status no tienen lifecycle, y el propio diseño explica
+    por qué en sus invariantes: «El status de una devolución lo gobierna la raíz: nace en pending al entrar el
+    cobro en refunding, y pasa a succeeded o failed en el mismo cambio en que el cobro sale de refunding» y «El
+    status de un medio lo gobierna su Wallet: pasa de active a removed al retirarlo, y removed es terminal». Son
+    entidades internas (un lifecycle propio lo marcaría CHK-DOMAIN-INNER-LIFECYCLE). La evolución solo añade
+    una arista al lifecycle de Payment, que ya lo tenía.
 - id: REV-DOMAIN-INVARIANT-IS-TRANSITION
   scope: domain.entities.Refund.invariants, domain.entities.PaymentMethod.invariants
   verdict: accepted
   note: >-
-    Mismo motivo que REV-DOMAIN-ENUM-NO-LIFECYCLE: tres invariantes describen la máquina de las entidades
-    internas (Refund: «lo gobierna la raíz…» y «succeeded o failed no vuelve a cambiar»; PaymentMethod: «pasa
-    de active a removed… removed es terminal»), y el diseño explica en ellas que la gobierna su raíz. La nueva
-    de v0.2.0, «El requestedAmount de una devolución no cambia después de crearla», no es una transición de
-    estado sino una regla de inmutabilidad de un campo, como la de la moneda de Payment: no entra en este id.
+    Mismo motivo que REV-DOMAIN-ENUM-NO-LIFECYCLE, sin cambio en v0.3.0: las invariantes de Refund («lo gobierna
+    la raíz…», «succeeded o failed no vuelve a cambiar») y de PaymentMethod («pasa de active a removed… removed es
+    terminal») describen la máquina de entidades internas y explican que la gobierna su raíz. La inmutabilidad de
+    requestedAmount y de la moneda no es una transición de estado. La transición nueva canceling → captured está
+    donde debe: en domain.entities.Payment.lifecycle.transitions.canceling, no en prosa.
 - id: REV-DOMAIN-COMPUTED-NOT-DERIVABLE
   scope: domain.entities.Payment.fields.refundedAmount, domain.entities.PaymentMethod.fields.expired
   verdict: ok
   note: >-
-    refundedAmount = suma de Refund.amount con status succeeded: Payment tiene refunds one-to-many y Refund
-    tiene amount y status dentro del agregado. Con v0.2.0 sigue sumando amount (el importe informado por la
-    pasarela, que es lo devuelto), no requestedAmount, y es lo correcto para el check refundedAmount lte amount.
-    expired sale de card.expYear y card.expMonth, y v0.2.0 garantiza que ambos existan siempre (savePaymentMethod
-    rechaza un resumen incompleto).
+    Revisado por el cambio de v0.3.0 en refundedAmount, que pasa a decimal { min: 0, scale: 3 }. La regla sigue
+    siendo derivable: suma de Refund.amount con status succeeded, y Payment tiene refunds one-to-many con amount y
+    status dentro del agregado. Los tipos cuadran con las cotas nuevas: cada sumando es Amount (min 0.001, scale
+    3), así que la suma tiene escala 3 como mucho y es 0 sin devoluciones, que es lo que justifica la description
+    («no es Amount porque vale cero sin devoluciones»). Que la regla siga en prosa y no en { sum } es correcto:
+    filtra por status, y el sum estructurado no filtra. expired sigue saliendo de card.expYear y card.expMonth,
+    obligatorios.
 - id: REV-DOMAIN-INVARIANT-PROSE
-  scope: domain.entities.Refund.invariants, domain.entities.Payment.invariants, domain.entities.Wallet.invariants
+  scope: domain.entities.Payment.invariants, domain.entities.Refund.invariants, domain.entities.Wallet.invariants
   verdict: ok
   note: >-
-    Las presencias por estado y las comparaciones de Payment ya son checks (awaitingSince, cancelOrigin,
-    failureReason, customerAction, actionRequiredSince, refundedAmount contra amount), y PaymentMethod tiene el
-    de isDefault en removed. La invariante nueva de Refund (requestedAmount no cambia) habla de un cambio, no de
-    un estado: el vocabulario de checks (requires, forbids, op contra campo o literal) no la expresa, igual que la
-    moneda inmutable de Payment. Tampoco hay comparación fija entre requestedAmount y amount que pasar a check:
-    markRefunded puede dejar amount por encima o por debajo del pedido. El resto en prosa sigue con razón: cruza
-    agregados (titularidad), depende de tabla externa (ISO 4217) o cuenta/suma hijas filtradas por status.
+    Sin cambio en v0.3.0. Las presencias por estado de Payment (awaitingSince, cancelOrigin, failureReason,
+    customerAction, actionRequiredSince) y las comparaciones refundedAmount contra amount ya son checks, igual que
+    Refund.amount eq requestedAmount fuera de succeeded e isDefault false en removed. Los checks cubren el destino
+    nuevo captured desde canceling (forbids de cancelOrigin, customerAction y actionRequiredSince fuera de
+    canceling/actionRequired; forbids de awaitingSince fuera de los estados de espera). Lo que queda en prosa
+    cruza agregados (titularidad), depende de una tabla externa (ISO 4217), habla de un cambio y no de un estado
+    (moneda y requestedAmount inmutables) o cuenta/suma hijas filtradas: no cabe en el vocabulario de checks.
 - id: REV-DOMAIN-PROMISED-STATE
-  scope: use-cases.operations.refundPayment, use-cases.operations.savePaymentMethod, use-cases.operations.capturePayment, use-cases.operations.cancelPayment
+  scope: use-cases.operations.cancelPayment, use-cases.operations.markCaptured, use-cases.operations.markCanceled, use-cases.operations.sweepPendingPayments
   verdict: ok
   note: >-
-    Revisado de nuevo en v0.2.4 solo por lo que cambia. Las reglas «si no contesta» de capturePayment,
-    cancelPayment y refundPayment prometen ahora responder 200 con el cobro en capturing, canceling o refunding y
-    awaitingSince estampado: es exactamente el estado que la propia operación escribió antes de llamar a la
-    pasarela («pasa a capturing, con awaitingSince estampado…», ídem canceling con cancelOrigin, y refunding con
-    la Refund en pending), y los checks de Payment exigen awaitingSince en los estados en vuelo y cancelOrigin en
-    canceling. En refundPayment, «refunding con la devolución en pending» encaja con la invariante «una sola
-    devolución pending y solo en refunding». api declara successStatus 200 en las tres y el output es Payment.
-    Lo de v0.2.0 sigue igual: requestedAmount existe, lo escribe solo la creación y markRefunded solo reescribe
-    amount; savePaymentMethod con resumen incompleto no deja estado intermedio.
+    Revisado por lo que cambia en v0.3.0. La regla nueva de cancelPayment promete «responde 200 con el cobro en
+    captured» y la del barrido «pasa a captured»: lo sostiene la arista canceling → captured del lifecycle y la
+    transición de markCaptured (from [capturing, canceling]). La fila que promete es representable y legal: la
+    regla de markCaptured vacía awaitingSince, cancelOrigin, customerAction y actionRequiredSince al salir de
+    canceling, que es lo que exigen los forbids de Payment en captured, y FL-STL-011 lo pide campo a campo. La
+    regla nueva de markCanceled («si ya tenía uno, se conserva el que tenía») se sostiene en el propio campo
+    gatewayPaymentId, sin campo nuevo. Lo de versiones anteriores sigue igual (respuestas 200 en vuelo con el
+    estado que la operación ya escribió; requestedAmount; savePaymentMethod sin estado intermedio).
 - id: REV-PERSONAL-CLASSIFICATION
-  scope: domain.entities
+  scope: domain.entities, messaging.publishing.events
   verdict: ok
   note: >-
-    Marcados personal: Payment.customerRef, Wallet.customerRef, PaymentMethod.gatewayMethodRef (además
-    sensitive), PaymentMethod.card y Refund.reason, y customerRef/reason en inputs y payloads. El campo nuevo
-    Refund.requestedAmount es un importe, no habla de una persona, como amount. El resto (chargeRequestId,
-    refundRequestId, gatewayPaymentId, customerAction, failureReason, estados, fechas) no identifica al titular.
+    Sin campos nuevos en v0.3.0: refundedAmount (entidad y PaymentRefunded) cambia de tipo y es un importe, no
+    habla de una persona. Siguen marcados personal Payment.customerRef, Wallet.customerRef,
+    PaymentMethod.gatewayMethodRef (además sensitive), PaymentMethod.card y Refund.reason, y customerRef/reason en
+    inputs y payloads.
+- id: REV-DOMAIN-BOUND-SERVER-WRITTEN
+  scope: domain.entities.Payment.fields.refundedAmount, domain.entities.Refund.fields.amount, domain.entities.Refund.fields.requestedAmount, domain.types.CardDetails
+  verdict: ok
+  note: >-
+    Id nuevo para este diseño, que v0.3.0 trae al acotar refundedAmount. Recorridas las escrituras de campos
+    acotados con valores que no manda el cliente tal cual. Payment.refundedAmount { min 0, scale 3 }: es suma de
+    Refund.amount succeeded, cada uno Amount (min 0.001, scale 3), así que nunca baja de 0 ni pasa de escala 3; el
+    techo lo pone el check lte amount, y markRefunded recorta el importe informado a lo que quedaba («la
+    devolución se registra por lo que quedaba»), así que la cota no se rompe a propósito. Refund.amount (Amount)
+    en markRefunded: el informado entra con min 0.001 en el input, y el recorte a lo que quedaba no baja de 0.001
+    porque el cobro está en refunding desde captured, y en captured refundedAmount ne amount (check), con escala 3
+    en ambos lados. Refund.requestedAmount (Amount) en refundPayment: si se omite el amount es lo que queda, que
+    por el mismo check es al menos 0.001. PaymentRefunded.refundedAmount, ahora Amount: sale tras completar una
+    devolución succeeded de al menos 0.001, así que «siempre mayor que cero» es cierto. CardDetails, que copia
+    la pasarela: savePaymentMethod lo resuelve explícitamente (si algún campo no cumple sus cotas, no se guarda y
+    responde PAYMENT_METHOD_REJECTED). gatewayPaymentId (maxLength 255) llega en los mark* con la misma cota en el
+    input. Ninguna operación necesita escenario de INVARIANT_VIOLATED.
 - id: REV-DOMAIN-PARTIAL-WRITER
-  scope: domain.entities.Payment.lifecycle, domain.entities.Refund.fields.status
+  scope: domain.entities.Payment.lifecycle, use-cases.operations.markCaptured, use-cases.operations.markCanceled
   verdict: ok
   note: >-
-    Revisado de nuevo en v0.2.4 solo por lo que cambia. failed lo escribe siempre markFailed con failureReason
-    obligatorio, y v0.2.4 estrecha una vía en vez de añadirla: la rule nueva del barrido dice que un cobro en
-    actionRequired, capturing, canceling o refunding que la pasarela no conoce «no se da por fallido ni cambia de
-    estado», así que notReceived solo lo escribe la vía desde pending. La vuelta a authorized, actionRequired o
-    captured tras un rechazo o una acción no recibida conserva las mismas reglas de vaciado y renovación en
-    cancelPayment, capturePayment, refundPayment y el barrido. canceled no guarda motivo por ninguna vía
-    (requested viaja solo en PaymentCanceled) y Refund failed tampoco, simétricos y cubiertos por audit.history.
-    Las respuestas 200 en vuelo de capture/cancel/refund no escriben estado nuevo: es el que ya dejaron.
+    Revisado por lo que cambia en v0.3.0. captured gana una segunda vía (canceling → captured) además de
+    capturing → captured y refunding → captured, y las tres las escribe markCaptured o markRefunded con los
+    mismos vaciados: ningún campo lo rellena una vía y lo deja a null la otra, así que la regla del id no salta.
+    Observación, sin hallazgo: un cobro capturado tras una anulación tardía se lee en la API y en PaymentCaptured
+    igual que una captura pedida; nada en la fila ni en el evento dice que se pidió anular. El consumidor que
+    anuló lo sabe por su lado, la description de PaymentCaptured lo anuncia y audit.history de Payment conserva
+    el paso por canceling. Si se quiere distinguirlo en el contrato (p. ej. un campo en el evento, como requested
+    en PaymentCanceled), es decisión del diseñador. markCanceled: el cambio de v0.3.0 estrecha la escritura de
+    gatewayPaymentId (solo si faltaba); canceled sigue sin motivo por ninguna vía, simétrico y cubierto por el
+    historial.
 - id: REV-USECASES-INTERNAL-REPEAT
-  scope: use-cases.operations
-  verdict: ok
+  scope: use-cases.operations.cancelPayment
+  verdict: accepted
   note: >-
-    Revisado de nuevo en v0.2.4 solo por lo que cambia. Que capturePayment, cancelPayment y refundPayment
-    respondan 200 con el cobro en vuelo cuando la pasarela no contesta cierra el ciclo de la repetición: el
-    consumidor reintenta y la primera regla de cada operación devuelve el cobro tal cual sin volver a llamar a la
-    pasarela (capturing y canceling están en la lista de estados de la repetición; en refundPayment la frena la
-    clave refundRequestId con la Refund en pending). FL-REC-002 ya lo ejerce (200 en capturing, y la repetición
-    no envía otra captura). En el barrido, la rule nueva deja el cobro desconocido sin cambio de estado y sin
-    evento: no acumula efecto interno entre pasadas, solo consultas. Sin cambios en lo demás: refundPayment
-    compara contra requestedAmount; los mark* no hacen nada fuera de su estado de origen; savePaymentMethod con
-    client-key libera la clave en error.
+    Decidido por el diseñador en la v0.3.0. El reintento de una anulación que acabó en captured (llegó tarde) o en
+    failed responde 409 PAYMENT_NOT_CANCELABLE con el estado real. Está escrito en la regla de la repetición de
+    cancelPayment y en decisions.yaml § 3.2, y lo fija FL-STL-011, punto 3. No hay doble efecto: la pasarela no
+    recibe otra anulación. El consumidor lo supo por la primera respuesta o por PaymentCaptured o PaymentFailed, y
+    lo lee con getPayment. Responder 200 respondería igual a quien nunca pidió anular un cobro capturado.
 - id: REV-USECASES-GUARD-ORDER
-  scope: use-cases.operations.refundPayment, use-cases.operations.savePaymentMethod, use-cases.operations.requestCharge
+  scope: use-cases.operations.cancelPayment, use-cases.operations.refundPayment, use-cases.operations.savePaymentMethod, use-cases.operations.requestCharge
   verdict: ok
   note: >-
-    refundPayment: PAYMENT_NOT_FOUND, después la clave («justo después de que el cobro exista y antes que
-    cualquier otra guarda»), y solo entonces escala, estado y REFUND_AMOUNT_EXCEEDED. Comparar contra
-    requestedAmount es implementable porque el dato está en la Refund ya leída por la clave; una repetición con
-    amount de escala inválida da REFUND_REQUEST_CONFLICT y no AMOUNT_SCALE_INVALID, consecuencia determinista
-    del orden declarado. savePaymentMethod: clave de idempotencia, tope de 10 «antes de llamar a la pasarela»,
-    llamada, y después la comprobación del resumen, que solo puede ir tras la respuesta: el orden es el único
-    posible. requestCharge sin cambios: la repetición antes que la precondición del medio.
+    v0.3.0 no cambia ningún orden de guardas: la regla nueva de cancelPayment es un desenlace de la pasarela, que
+    se evalúa después de la repetición y del paso a canceling. Siguen implementables: refundPayment
+    (PAYMENT_NOT_FOUND, clave refundRequestId contra requestedAmount ya leído, después escala, estado e importe),
+    savePaymentMethod (clave, tope antes de la pasarela, resumen tras su respuesta) y requestCharge (la repetición
+    antes que la precondición del medio).
 - id: REV-API-DELETE-BODY
   scope: api.endpoints.removePaymentMethod
   verdict: ok
-  note: El único DELETE (removePaymentMethod) declara successStatus 204 y la operación tiene output "void".
+  note: Sin cambio en v0.3.0. El único DELETE (removePaymentMethod) declara successStatus 204 y su output es "void".
 - id: REV-SEC-M2M-AUDIENCE
   scope: security.authentication.serviceAuth
   verdict: ok
-  note: >-
-    serviceAuth declara validateAudience true con audience payment: un token emitido para otro servicio del
-    mismo servidor de autenticación no vale aquí.
+  note: Sin cambio en v0.3.0. serviceAuth declara validateAudience true con audience payment.
 - id: REV-MSG-MISSING-CHANNEL
   scope: messaging.publishing.events
   verdict: ok
   note: >-
-    Los siete eventos (PaymentAuthorized, PaymentActionRequired, PaymentCaptured, PaymentFailed, PaymentCanceled,
-    PaymentRefunded, PaymentActionRejected) declaran channel paymentEvents, canal lógico declarado en channels. No
-    hay suscripciones.
+    v0.3.0 solo cambia la description de PaymentCaptured y el tipo de PaymentRefunded.refundedAmount. Los siete
+    eventos siguen declarando channel paymentEvents, canal lógico de channels. No hay suscripciones.
 - id: REV-HISTORY-SCOPE
   scope: persistence.audit.history
   verdict: ok
   note: >-
-    history: [Payment, Wallet] cubre las dos raíces persistidas: Payment mueve dinero (y con él sus Refund,
-    incluido el nuevo requestedAmount), y Wallet guarda datos personales y la autorización de cobro sin el
-    titular. Que nadie lo lea por la API está aceptado en decisions.yaml (OBL-HISTORY-UNREAD para las dos).
+    history: [Payment, Wallet] cubre las dos raíces; v0.3.0 no añade ninguna. El historial de Payment es además
+    lo único que conserva que un cobro captured pasó por canceling (anulación tardía). Que nadie lo lea por la
+    API está aceptado en decisions.yaml (OBL-HISTORY-UNREAD para las dos).
 - id: REV-PERSIST-MISSING-INDEX
   scope: persistence.entities
   verdict: ok
   note: >-
-    Payment: naturalKey chargeRequestId (getPaymentByChargeRequest, repetición), [status, awaitingSince] (barrido)
-    y [customerRef, createdAt] (listPaymentsByCustomer). Refund: naturalKey refundRequestId (la búsqueda de la
-    repetición, que ahora lee requestedAmount de esa misma fila) e [payment, createdAt]. Wallet: naturalKey
-    customerRef. PaymentMethod: [wallet, status] y el único parcial del default. v0.2.0 no añade ninguna consulta.
+    v0.3.0 no añade consultas. Siguen cubiertas: naturalKey chargeRequestId (getPaymentByChargeRequest y mark*),
+    [status, awaitingSince] (barrido, que ahora también resuelve canceling → captured con la misma selección),
+    [customerRef, createdAt] (listPaymentsByCustomer), naturalKey refundRequestId, [payment, createdAt], naturalKey
+    customerRef del Wallet y [wallet, status] de PaymentMethod.
 - id: REV-PAYMENTS-AMOUNT-SOURCE
   scope: payments.charge.amount
   verdict: accepted
   note: >-
-    El importe viaja en el input de requestCharge y nada lo contrasta. Lo explica el propio diseño: Payment.amount
-    («Lo fija el servidor consumidor, que es de confianza: el servicio no lo contrasta con nada») y la rule de
-    requestCharge («El importe lo fija el servidor consumidor, que es de confianza; el servicio no le pone tope ni
-    lo contrasta con nada»), con un único público M2M (security.serviceClients checkout y backoffice).
+    Sigue cierto en v0.3.0. El importe viaja en el input de requestCharge y nada lo contrasta; lo explica el
+    propio diseño en Payment.amount («Lo fija el servidor consumidor, que es de confianza: el servicio no lo
+    contrasta con nada») y en la rule de requestCharge, con un único público M2M.
 - id: REV-PAYMENTS-CARD-DATA
   scope: use-cases.operations, messaging.publishing.events
   verdict: ok
   note: >-
-    Las fuentes de pago entran como referencias opacas: paymentToken (no se guarda) y paymentMethodId en
-    requestCharge, paymentToken en savePaymentMethod. CardDetails (brand, last4, expMonth, expYear) solo llega
-    de la pasarela y solo sale en outputs; la regla nueva de v0.2.0 lo valida a la vuelta de la pasarela y
-    rechaza sin guardar si está incompleto, sin pedirlo nunca al consumidor. gatewayMethodRef es sensitive y se
-    excluye de todas las salidas. Ningún payload de evento lleva datos de tarjeta.
+    Sin cambio en v0.3.0. Las fuentes de pago entran como paymentToken (no se guarda) y paymentMethodId;
+    CardDetails solo llega de la pasarela y solo sale en outputs; gatewayMethodRef es sensitive y excluido de las
+    salidas. Ningún payload lleva datos de tarjeta, tampoco PaymentCaptured ni PaymentRefunded tras el cambio.
 - id: REV-PAYMENTS-SAVED-OWNERSHIP
   scope: use-cases.operations.requestCharge.preconditions
   verdict: ok
   note: >-
-    La titularidad la atan la invariante de Payment («si el cobro tiene paymentMethodId, el medio pertenece al
-    Wallet cuyo customerRef es el del cobro») y la precondición de requestCharge («el medio existe, está active y
-    pertenece al Wallet de customerRef»), con 422 PAYMENT_METHOD_UNAVAILABLE sin distinguir el motivo;
-    setDefaultPaymentMethod y removePaymentMethod responden PAYMENT_METHOD_NOT_FOUND igual. Que customerRef lo
-    ponga el consumidor está aceptado en decisions.yaml (OBL-CALLER-IDENTITY).
+    Sin cambio en v0.3.0. La titularidad la atan la invariante de Payment y la precondición de requestCharge
+    («el medio existe, está active y pertenece al Wallet de customerRef»), con 422 PAYMENT_METHOD_UNAVAILABLE sin
+    distinguir motivo. Que customerRef lo ponga el consumidor está aceptado (OBL-CALLER-IDENTITY).
 - id: REV-PAYMENTS-FAILED-RECORD
   scope: use-cases.operations.requestCharge
   verdict: ok
   note: >-
-    Los rechazos previos a la pasarela (medio inexistente, retirado o ajeno; fuente ausente o doble) son
-    precondiciones con error de petición (PAYMENT_METHOD_UNAVAILABLE 422, PAYMENT_SOURCE_INVALID 400): no se crea
-    cobro failed, así que «el cobro anota su paymentMethodId» no choca con la titularidad. En el fallo de la
-    pasarela y en el notReceived del barrido el cobro ya existe con su paymentMethodId. Sin cambios en v0.2.0.
+    Sin cambio en v0.3.0. Los rechazos previos a la pasarela son precondiciones con error de petición
+    (PAYMENT_METHOD_UNAVAILABLE 422, PAYMENT_SOURCE_INVALID 400) y no crean cobro failed; en el fallo de la
+    pasarela y en el notReceived del barrido el cobro ya existe con su paymentMethodId.
 - id: REV-PAYMENTS-RECONCILE-INFLIGHT-NOTFOUND
   scope: use-cases.operations.sweepPendingPayments
   verdict: ok
   note: >-
-    Revisado de nuevo en v0.2.4: es el id que el cambio toca de lleno, y ahora la pregunta tiene respuesta
-    explícita. notReceived sigue limitado a pending («Un cobro en pending que la pasarela no conoce se da por
-    fallido con failureReason notReceived»), y la rule nueva dice qué pasa en vuelo: un cobro en actionRequired,
-    capturing, canceling o refunding que la pasarela no conoce «no es un desenlace sino una anomalía», no se da por
-    fallido ni cambia de estado y se reconsulta como si no hubiera contestado; además lo separa de que la pasarela
-    conozca el cobro y diga que no recibió la acción, que lo devuelve a su origen (decisión de gaps.yaml sobre la
-    Refund desconocida). Coherente con las transitions (el barrido no tiene ninguna desde esos estados a failed, y
-    markFailed no admite capturing ni refunding), con los errores (ninguno nuevo; CONCURRENT_MODIFICATION sigue
-    descartando el choque) y con FL-REC-005 (ch-342 en actionRequired desconocido sigue igual, sin evento).
-    Observación, sin hallazgo: de las salidas que plantea la checklist el diseño elige «se queda en vuelo» sin
-    alerta ni revisión manual, y sin techo de intentos (como el «no contesta»); un cobro en actionRequired
-    desconocido tampoco llega a anularse por actionRequiredTimeoutHours, porque esa rule exige que la pasarela lo
-    siga dando por pendiente del cliente. Queda en vuelo indefinidamente hasta que alguien lo mire; si se quiere
-    una señal para operación, es decisión del diseñador.
+    Revisado por lo que cambia en v0.3.0. La regla del cobro desconocido no cambia: notReceived solo desde
+    pending, y un cobro en actionRequired, capturing, canceling o refunding que la pasarela no conoce se queda en
+    vuelo y se reconsulta. La regla nueva («Un cobro en canceling que la pasarela da por capturado se cerró con
+    markCaptured») es el caso contrario, la pasarela sí lo conoce, y no se confunde con el rechazo de la
+    anulación (no publica PaymentActionRejected). Coherente con markCaptured (from [capturing, canceling]) y con
+    FL-STL-011 (ch-131, el barrido lo cierra en captured con un solo PaymentCaptured). Sigue la observación de
+    v0.2.4, sin hallazgo: el cobro en vuelo desconocido se queda así indefinidamente, sin alerta ni techo.

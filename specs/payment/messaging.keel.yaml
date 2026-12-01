@@ -35,7 +35,7 @@ publishing:
         customerAction:  { type: json, required: true }
 
     PaymentCaptured:
-      description: "La pasarela capturó el cobro entero: está cobrado."
+      description: "La pasarela capturó el cobro entero: está cobrado. También se publica si se pidió anular un cobro y la pasarela ya lo había capturado: la anulación no llegó a tiempo y el dinero se cobró."
       channel: paymentEvents
       payload:
         paymentId:       { type: uuid, required: true }
@@ -75,7 +75,7 @@ publishing:
         customerRef:     { type: CustomerRef, required: true, personal: true }
         refundRequestId: { type: RequestReference, required: true }
         refundAmount:    { type: Amount, required: true, description: "Importe devuelto según la pasarela (el amount de la devolución tras completarse, recortado a lo que quedaba), no el pedido." }
-        refundedAmount:  { type: decimal, required: true, description: "Total devuelto del cobro tras esta devolución." }
+        refundedAmount:  { type: Amount, required: true, description: "Total devuelto del cobro tras esta devolución; siempre mayor que cero, porque la acaba de completar." }
         currency:        { type: CurrencyCode, required: true }
         status:          { type: PaymentStatus, required: true }
 

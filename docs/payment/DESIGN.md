@@ -1,6 +1,6 @@
 # payment — Documento de diseño
 
-> specs/payment v0.2.4. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/payment v0.3.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -138,6 +138,7 @@ stateDiagram-v2
   authorized --> capturing : capturePayment
   authorized --> canceling : cancelPayment
   authorized --> canceled : markCanceled
+  authorized --> captured : markCaptured
   capturing --> captured : markCaptured
   capturing --> authorized : capturePayment, sweepPendingPayments
   capturing --> canceled : markCanceled
@@ -145,6 +146,7 @@ stateDiagram-v2
   canceling --> authorized : cancelPayment, sweepPendingPayments
   canceling --> actionRequired : cancelPayment, sweepPendingPayments
   canceling --> failed : markFailed
+  canceling --> captured : markCaptured
   captured --> refunding : refundPayment
   refunding --> captured : refundPayment, markRefunded, sweepPendingPayments
   refunding --> refunded : markRefunded
@@ -177,7 +179,8 @@ stateDiagram-v2
 `gatewayPaymentId`, `awaitingSince`, `failureReason`, `customerAction` (json opaco),
 `actionRequiredSince` (el reloj del 3DS: lo estampa la entrada desde `pending` y no lo renuevan ni el
 barrido ni la vuelta desde `canceling`), `cancelOrigin`, `paymentMethodId`, `refundedAmount`
-(**computed**: suma de las devoluciones `succeeded`), `createdAt`/`updatedAt` (**generated**, en el
+(**computed**: suma de las devoluciones `succeeded`, con la escala de `Amount` —3 decimales— y mínimo
+0, porque vale cero sin devoluciones; v0.3.0), `createdAt`/`updatedAt` (**generated**, en el
 contrato).
 
 Ciclo de vida:
@@ -186,9 +189,9 @@ Ciclo de vida:
 |---|---|
 | `pending` | `authorized`, `actionRequired`, `failed`, `canceled` |
 | `actionRequired` | `authorized`, `failed`, `canceling`, `canceled` |
-| `authorized` | `capturing`, `canceling`, `canceled` |
+| `authorized` | `capturing`, `canceling`, `canceled`, `captured` (captura conocida solo por el aviso) |
 | `capturing` | `captured`, `authorized` (rechazo), `canceled` (autorización caducada) |
-| `canceling` | `canceled`, `authorized` / `actionRequired` (rechazo, según `cancelOrigin`), `failed` |
+| `canceling` | `canceled`, `authorized` / `actionRequired` (rechazo, según `cancelOrigin`), `failed`, `captured` (la anulación llegó tarde) |
 | `captured` | `refunding` |
 | `refunding` | `captured` (devolución parcial o rechazada), `refunded` (todo devuelto) |
 | `refunded`, `canceled`, `failed` | terminales |
@@ -261,7 +264,7 @@ Toda la superficie es **servidor-a-servidor** (`defaultAudience: services`), baj
 |---|---|---|
 | `requestCharge` | `POST /payments` → `201` | Autoriza un cobro con un token (cliente presente) o con un medio guardado (cliente ausente). Responde el cobro en `authorized`, `actionRequired`, `failed` o `pending`. Idempotente por `chargeRequestId`. |
 | `capturePayment` | `POST /payments/{id}/capture` | Captura el importe entero. Idempotente por estado. Si la pasarela no contesta, `200` con el cobro en `capturing`. |
-| `cancelPayment` | `POST /payments/{id}/cancel` | Anula un cobro autorizado o que espera el 3DS. Idempotente por estado. Si la pasarela no contesta, `200` con el cobro en `canceling`. |
+| `cancelPayment` | `POST /payments/{id}/cancel` | Anula un cobro autorizado o que espera el 3DS. Idempotente por estado (`canceling`, `canceled`). Si la pasarela no contesta, `200` con el cobro en `canceling`; si ya lo había capturado, `200` con el cobro en `captured` y `PaymentCaptured`. |
 | `refundPayment` | `POST /payments/{id}/refunds` | Devuelve una parte o todo lo que queda. Idempotente por `refundRequestId`, comparando contra el importe pedido; cada devolución llega a la pasarela con su propia clave. Si la pasarela no contesta, `200` con el cobro en `refunding`. |
 | `getPayment` | `GET /payments/{id}` | El cobro con sus devoluciones. |
 | `getPaymentByChargeRequest` | `GET /payments/by-charge-request/{chargeRequestId}` | Lo mismo, por la clave del consumidor. |
@@ -281,13 +284,17 @@ medio no existe, está retirado o es de otro titular, sin distinguir cuál.
 
 **Desenlaces** (`internal`, los aplica el servicio al conocerlos por la respuesta, el aviso o el
 barrido): `markAuthorized`, `markActionRequired`, `markCaptured`, `markFailed`, `markCanceled`,
-`markRefunded`. Si un desenlace llega repetido o tarde, no hace nada. `markRefunded` registra el
+`markRefunded`. Si un desenlace llega repetido o tarde, no hace nada. Todos guardan el
+`gatewayPaymentId` que informa la pasarela solo si el cobro no tenía uno, y conservan el guardado si
+llega otro (v0.3.0). `markCaptured` cierra también un cobro en `canceling` (la anulación llegó tarde)
+o en `authorized` (una captura que aquí no estaba en vuelo). `markRefunded` registra el
 importe que la pasarela informa para esa devolución, no el total devuelto sobre el cobro, y nunca más
 de lo que quedaba por devolver.
 
 **Reconciliación** — `sweepPendingPayments`, cada 5 minutos: consulta a la pasarela, hasta 100 por
 pasada y los más antiguos primero, los cobros que llevan más de 15 minutos esperando sin respuesta.
-Aplica lo que diga la pasarela. Un cobro en `pending` que la pasarela no conoce pasa a `failed` con
+Aplica lo que diga la pasarela, y manda el estado final que da al cobro (`captured`, `canceled` o
+`failed`) sobre lo que diga de la acción en vuelo (v0.3.0). Un cobro en `pending` que la pasarela no conoce pasa a `failed` con
 `notReceived`; en cualquier otro estado, no conocerlo es una anomalía y el cobro no cambia hasta la
 siguiente pasada. Una acción que nunca recibió vuelve al estado de origen. Anula los cobros que llevan
 más de `actionRequiredTimeoutHours` (24 h) esperando el 3DS. Si la pasarela no contesta, sigue
@@ -444,6 +451,34 @@ lo que quedaba se topa, en vez de romper el check en una operación interna y de
   evento que no cambia lo que hace nadie.
 - **La caducidad de una autorización se conoce por el aviso.** Si se pierde, se descubre al intentar
   capturar (`AUTHORIZATION_EXPIRED`). Vigilar `authorized` exigiría un reloj que la capa no tiene.
+- **La anulación que llega tarde se cierra como capturada** (v0.3.0, hallazgo de las generaciones
+  .NET y Spring). Si la pasarela responde a la anulación, o la da en el barrido, con el cobro ya
+  capturado, el cobro pasa de `canceling` a `captured` con `markCaptured` y se publica
+  `PaymentCaptured`: el dinero se cobró. `cancelPayment` responde `200` con el cobro en `captured`.
+  *Descartado*: tratarlo como un rechazo de la anulación y volver a `cancelOrigin` con
+  `PaymentActionRejected`, que dejaría el cobro autorizado aquí y capturado en la pasarela. Antes de
+  la 0.3.0 no había transición, y el cobro se quedaba en `canceling` consultado para siempre.
+- **Una captura conocida solo por el aviso cierra un cobro `authorized`** (v0.3.0, barrido de
+  huecos). Una captura que el barrido dio por no recibida y que la pasarela acabó haciendo llega como
+  aviso sobre un cobro autorizado: pasa a `captured` con `PaymentCaptured`. *Descartado*:
+  `actionRequired → captured`, porque con `authorize-capture` la pasarela no captura sin que se le
+  pida.
+- **Manda el estado final del cobro en la pasarela** (v0.3.0, barrido de huecos). Si la pasarela da
+  a la vez el estado del cobro (`captured`, `canceled`, `failed`) y una respuesta sobre la acción en
+  vuelo («no recibida», «rechazada»), gana el estado del cobro. La acción solo se revierte si allí el
+  cobro sigue en el estado de origen. Vale en el barrido, en `cancelPayment` y en `capturePayment`.
+  *Descartado*: dejar la precedencia al traductor de cada pasarela, que podía devolver a `authorized`
+  un cobro con el dinero ya cobrado.
+- **El reintento de una anulación que acabó en `captured` o `failed` responde `409`**
+  (`PAYMENT_NOT_CANCELABLE`, v0.3.0). La repetición por estado solo cubre `canceling` y `canceled`.
+  *Descartado*: devolver `200` con el cobro, que respondería igual a quien nunca pidió anular un cobro
+  capturado; distinguirlos exigiría guardar quién pidió la anulación. El consumidor ya lo supo por la
+  primera respuesta o por el evento, y lo lee con `getPayment`.
+- **`gatewayPaymentId` se guarda una vez** (v0.3.0, hallazgo de la generación Spring sobre
+  `markCanceled`). Todos los desenlaces lo guardan solo si el cobro no tenía uno, como una anulación
+  que llega antes que la respuesta síncrona del cobro, y conservan el guardado si llega otro.
+  *Descartado*: que cada desenlace decidiera si pisarlo, que es lo que dejaba a cada generador
+  elegir.
 
 **Contrato observable**
 
@@ -454,6 +489,11 @@ lo que quedaba se topa, en vez de romper el check en una operación interna y de
   el cliente delante.
 - **Importes como número JSON**, comparados por valor; claves que distinguen mayúsculas; nulos que
   viajan.
+- **El acumulado devuelto tiene la escala de lo que suma** (v0.3.0, de las corridas Spring y .NET).
+  `refundedAmount` era un `decimal` sin escala y los generadores lo guardaban con 2 decimales, así
+  que en KWD redondeaba. Ahora tiene escala 3 y mínimo 0 en el cobro, y en `PaymentRefunded` es un
+  `Amount`, porque ahí siempre es mayor que cero. No es `Amount` en el cobro porque vale cero sin
+  devoluciones.
 - **Moneda por petición** con escala ISO 4217, frente a una moneda fija por despliegue: un diseño de
   registry no debe fijar el mercado.
 - **Un resumen de tarjeta incompleto es un rechazo** (v0.2.0), no un medio con campos vacíos. Un medio
@@ -512,6 +552,9 @@ major para cualquier cambio de lo estable.
   completo.
 - **Sin retención.** Un cobro es un registro contable y vive indefinidamente, y el Wallet con él. No
   hay operación para borrar o anonimizar los datos de un titular (v0.1.3: aceptado, evolución minor).
+- **`PaymentCaptured` no dice si se había pedido anular** (v0.3.0: aceptado). Una captura pedida y
+  una anulación que llegó tarde publican el mismo evento. El consumidor que pidió anular lo sabe por
+  su propio estado, por la respuesta `200` en `captured` o por `getPayment`.
 - **La pasarela que olvida un cobro se resuelve a mano** (v0.2.4: aceptado). Un cobro en
   `actionRequired`, `capturing`, `canceling` o `refunding` que la pasarela deja de conocer no cambia
   de estado ni publica nada: el barrido lo vuelve a consultar sin techo, y en `actionRequired` tampoco
@@ -530,12 +573,12 @@ cuando hace falta multi-aplicación, cobro por evento o captura parcial.
 
 ## Cobertura de comportamiento
 
-`specs/payment/validation-scenarios.md`: 32 flujos que cubren las 18 operaciones, todos los códigos
+`specs/payment/validation-scenarios.md`: 33 flujos que cubren las 18 operaciones, todos los códigos
 de error y todos los estados. Incluyen las carreras de idempotencia, el outbox con el canal caído y
 con el relay rendido, el rescate del barrido (que no vuelve a consultar un cobro cuya marca acaba de
 renovar), el reintento de un guardado fallido con la misma clave, la repetición de un guardado cuyo
 medio ya se retiró, el resumen de tarjeta incompleto, la
 devolución informada por más de lo que quedaba, la repetición de una devolución cuyo importe ajustó la
-pasarela, la misma devolución a la vez, el clúster de dos réplicas y la autorización por scope. Sin escenario, con su motivo:
+pasarela, la misma devolución a la vez, la anulación que llega tarde (también por el barrido), la escala del acumulado devuelto en KWD, el clúster de dos réplicas y la autorización por scope. Sin escenario, con su motivo:
 los `checks` como `422`, los campos `personal` fuera de los logs y el historial (verificación
 estática).

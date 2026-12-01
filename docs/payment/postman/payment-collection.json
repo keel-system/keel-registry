@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "payment — flujos y operaciones",
-    "description": "Derivada de specs/payment v0.1.5. Importa antes auth-collection.json.",
+    "description": "Derivada de specs/payment v0.3.0. Importa antes auth-collection.json.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1966,6 +1966,80 @@
               }
             }
           ]
+        },
+        {
+          "name": "FL-STL-005 · G — Devolver con tres decimales en KWD (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_backoffice}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{kwdPaymentId}}/refunds",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refundRequestId\": \"rf-005\",\n  \"amount\": 1.235\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-STL-005 · H — Devolver el resto en KWD (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_backoffice}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{kwdPaymentId}}/refunds",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refundRequestId\": \"rf-006\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -2429,6 +2503,144 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FL-STL-011 — la anulación llega tarde, y el cobro ya estaba capturado",
+      "item": [
+        {
+          "name": "FL-STL-011 · A — La pasarela ya lo había capturado (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_checkout}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{lateCapturedPaymentId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-STL-011 · B — Repetir la anulación de un cobro capturado (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_checkout}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{lateCapturedPaymentId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-STL-011 · C — Devolver el cobro capturado (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_backoffice}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{lateCapturedPaymentId}}/refunds",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refundRequestId\": \"rf-140\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-STL-011 · D — Anulación sin respuesta (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_checkout}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{otherPaymentId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-STL-011 · E — Leer el cobro tras el barrido (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_checkout}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments/{{otherPaymentId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -3220,7 +3432,7 @@
     },
     {
       "key": "keelVersion",
-      "value": "0.2.4"
+      "value": "0.3.0"
     },
     {
       "key": "paymentToken",
@@ -3260,6 +3472,14 @@
     },
     {
       "key": "otherPaymentId",
+      "value": ""
+    },
+    {
+      "key": "kwdPaymentId",
+      "value": ""
+    },
+    {
+      "key": "lateCapturedPaymentId",
       "value": ""
     }
   ]

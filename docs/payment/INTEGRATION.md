@@ -1,6 +1,6 @@
 ---
 service: payment
-version: 0.2.4
+version: 0.3.0
 domain: commerce
 basePath: /api/v1
 m2mAuth:
@@ -195,14 +195,14 @@ Toda operación puede responder además, sin que su tabla lo repita:
 | amount | decimal | Importe autorizado; al capturar se cobra entero. |
 | currency | string | ISO 4217. |
 | status | enum | `pending`, `actionRequired`, `authorized`, `capturing`, `canceling`, `captured`, `refunding`, `refunded`, `canceled`, `failed`. |
-| gatewayPaymentId | string \| null | Id de la pasarela; `null` mientras no ha contestado. |
+| gatewayPaymentId | string \| null | Id de la pasarela; `null` mientras no ha contestado. Una vez fijado, no cambia. |
 | awaitingSince | timestamp \| null | Desde cuándo espera un desenlace; solo en `pending`, `actionRequired`, `capturing`, `canceling`, `refunding`. |
 | failureReason | enum \| null | Solo en `failed`: `declined`, `insufficientFunds`, `expiredCard`, `authenticationFailed`, `fraudSuspected`, `invalidPaymentMethod`, `notReceived`, `processingError`. |
 | customerAction | objeto \| null | Acción opaca para el componente de la pasarela en el navegador (3DS). Solo en `actionRequired` y mientras se anula un cobro que venía de ahí. |
 | actionRequiredSince | timestamp \| null | Desde cuándo espera el 3DS; el servicio anula el cobro pasadas 24 h (parámetro de despliegue). Si se rechaza una anulación y el cobro vuelve a `actionRequired`, conserva el valor de antes: el plazo no se reinicia. |
 | cancelOrigin | enum \| null | Solo en `canceling`: `authorized` o `actionRequired`, el estado al que vuelve si la pasarela rechaza la anulación. |
 | paymentMethodId | uuid \| null | Medio guardado con el que se cobró; `null` si fue con token. |
-| refundedAmount | decimal | Suma de las devoluciones `succeeded`. |
+| refundedAmount | decimal | Suma de las devoluciones `succeeded`: `0` sin devoluciones, hasta 3 decimales (la escala de `amount`). |
 | createdAt, updatedAt | timestamp | |
 | refunds | lista de `Refund` | De la más antigua a la más reciente. Cada una: `id`, `refundRequestId`, `amount` (lo devuelto: el que informa la pasarela al completarla), `requestedAmount` (lo que pidió la petición; no cambia), `reason` (dato personal), `status` (`pending`, `succeeded`, `failed`), `createdAt`, `updatedAt`, `paymentId`. |
 
@@ -237,7 +237,9 @@ servicio pregunta él mismo a la pasarela (barrido cada 5 minutos, a partir de l
 silencio) y publica el desenlace como evento. Mientras tanto, `getPayment` te da el estado actual.
 Si la pasarela deja de conocer un cobro que ya había identificado (anomalía suya), el cobro se queda
 en su estado de espera sin publicar nada hasta que alguien lo resuelve: un cobro que lleva mucho
-tiempo en vuelo es un aviso para el dueño del servicio.
+tiempo en vuelo es un aviso para el dueño del servicio. Cuando la pasarela da a la vez el estado
+final del cobro y una respuesta sobre la acción en vuelo, manda el estado final: un cobro que allí ya
+está capturado acaba en `captured` aunque la acción que pediste no se recibiera.
 
 ### requestCharge
 
@@ -359,14 +361,22 @@ reciente al más antiguo (`createdAt` desc, `id` desc). Un titular sin cobros de
 | Endpoint | `POST /api/v1/payments/{id}/cancel` (sin cuerpo) |
 | Acceso | `service` — scope `payment:charge` |
 | Idempotencia | sí — por estado: en `canceling` o `canceled` devuelve `200` con el cobro tal cual |
-| Éxito | `200` con el cobro (`canceled`, `canceling` si la pasarela no contestó, o `failed` si la pasarela dice que el 3DS ya había fallado) |
+| Éxito | `200` con el cobro (`canceled`; `canceling` si la pasarela no contestó; `failed` si la pasarela dice que el 3DS ya había fallado; o `captured` si la pasarela ya lo había capturado) |
 
 Anula un cobro `authorized` o uno que espera el 3DS (`actionRequired`).
+
+**La anulación que llega tarde.** Si la pasarela ya había capturado el cobro, la anulación no llegó a
+tiempo: la respuesta es `200` con el cobro en `captured`, y se publica `PaymentCaptured`, no
+`PaymentCanceled`. No es un rechazo: no hay `CANCEL_REJECTED` ni `PaymentActionRejected`. El dinero
+se cobró: si no vas a servir el pedido, devuélvelo con `refundPayment`. Lo mismo puede llegarte por
+el barrido después de una respuesta en `canceling`. Repetir la anulación de un cobro que acabó en
+`captured` o `failed` responde `409 PAYMENT_NOT_CANCELABLE` con el estado real: no es un reintento
+de algo en curso, y `getPayment` te da el cobro.
 
 | Código | HTTP | Cuándo | Acción recomendada |
 |---|---|---|---|
 | PAYMENT_NOT_FOUND | 404 | No existe un cobro con ese id. | No reintentar. |
-| PAYMENT_NOT_CANCELABLE | 409 | El cobro no está en `authorized` ni `actionRequired` (ni ya anulándose o anulado). | No reintentar; si está capturado, devuélvelo. |
+| PAYMENT_NOT_CANCELABLE | 409 | El cobro no está en `authorized` ni `actionRequired` (ni ya anulándose o anulado); también al repetir una anulación que acabó en `captured` o `failed`. | No reintentar; consulta el cobro y, si está capturado, devuélvelo. |
 | CANCEL_REJECTED | 422 | La pasarela rechazó la anulación; el cobro vuelve al estado del que salió. | Se puede volver a intentar más tarde. |
 | CONCURRENT_MODIFICATION | 409 | Otra petición tuya cambió el cobro a la vez. | Consultar el cobro y decidir. |
 | INVARIANT_VIOLATED | 422 | La escritura dejaría el cobro fuera de una invariante del dominio (error del framework; ninguna operación declarada llega a provocarlo). | No reintentar; avisa al dueño del servicio. |
@@ -549,7 +559,7 @@ Emitido por `markAuthorized`.
 | customerRef | string | requerido |
 | amount | decimal | requerido |
 | currency | string | requerido |
-| gatewayPaymentId | string | requerido |
+| gatewayPaymentId | string | null | Id de la pasarela; `null` mientras no ha contestado. Una vez fijado, no cambia. || requerido |
 
 ```json
 { "paymentId": "7c9e6679-7425-40de-944b-e07fc1f90ae7", "chargeRequestId": "ch-001",
@@ -579,7 +589,10 @@ el 3DS en 24 h, el servicio anula el cobro y publica `PaymentCanceled`.
 
 ### PaymentCaptured
 
-La pasarela capturó el cobro entero: está cobrado. Emitido por `markCaptured`.
+La pasarela capturó el cobro entero: está cobrado. Emitido por `markCaptured`. También se publica
+cuando pediste anular un cobro que la pasarela ya había capturado (la anulación llegó tarde), y
+cuando la pasarela avisa de una captura que este servicio no tenía en vuelo. El payload no distingue
+esos casos: si pediste anular, tu propio estado te dice que hay que devolverlo.
 
 | Campo | Tipo | Notas |
 |---|---|---|
@@ -642,7 +655,7 @@ La pasarela completó una devolución. Emitido por `markRefunded`.
 | customerRef | string | requerido |
 | refundRequestId | string | requerido |
 | refundAmount | decimal | requerido; importe devuelto según la pasarela (el `amount` de esa devolución tras completarse, sin pasar de lo que quedaba por devolver), no el pedido ni el total devuelto sobre el cobro |
-| refundedAmount | decimal | requerido; total devuelto del cobro tras ella |
+| refundedAmount | decimal | requerido; total devuelto del cobro tras ella, hasta 3 decimales, siempre mayor que 0 |
 | currency | string | requerido |
 | status | enum | requerido; `refunded` si se devolvió entero, `captured` si queda saldo |
 

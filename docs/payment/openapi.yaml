@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: payment
-  version: 0.2.4
+  version: 0.3.0
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -444,6 +444,7 @@ paths:
         - Si la pasarela captura, se aplica markCaptured; si no contesta, el cobro se queda en capturing, la operación responde 200 con el cobro en capturing (awaitingSince estampado) y lo resuelve el barrido.
         - Cuenta como que la pasarela no contesta todo lo que no sea una confirmación ni un rechazo de negocio explícito de la pasarela (un fallo de transporte, un error del lado de la pasarela, un límite de peticiones, nuestras credenciales rechazadas): ante la duda no se revierte el cobro, se responde en vuelo y lo resuelve el barrido.
         - Si la pasarela rechaza porque la autorización ya caducó, se aplica markCanceled y responde AUTHORIZATION_EXPIRED.
+        - Si la pasarela da a la vez el estado final del cobro y una respuesta sobre la captura, manda el estado final del cobro (captured, canceled o failed): un rechazo de la captura solo se aplica si allí el cobro sigue autorizado.
         - Si la pasarela rechaza por otro motivo, el cobro vuelve a authorized, se vacía awaitingSince, se publica PaymentActionRejected y responde CAPTURE_REJECTED.
         - Si al aplicar el desenlace el cobro ya salió de su estado en vuelo por otra vía (el aviso de la pasarela o el barrido), se relee y se responde el cobro tal como esté, sin error; CONCURRENT_MODIFICATION queda para dos peticiones del consumidor que se cruzan.
         - Un rechazo de la pasarela confirma el cambio de estado y el evento aunque la operación responda con error.
@@ -580,10 +581,13 @@ paths:
       - Cobros
       description: |-
         - La repetición se comprueba antes que cualquier otra guarda: si el cobro ya está en canceling o canceled, se devuelve tal cual (200) sin volver a llamar a la pasarela.
+        - Un cobro que salió de canceling a captured o a failed ya no es una repetición de la anulación: su reintento responde PAYMENT_NOT_CANCELABLE con el estado real, igual que una anulación nueva sobre ese cobro. El consumidor lo supo por la primera respuesta, por PaymentCaptured o PaymentFailed, o lo lee con getPayment; responder 200 obligaría a guardar quién pidió anular.
         - El cobro pasa a canceling antes de llamar a la pasarela: estampa awaitingSince, anota en cancelOrigin el estado del que sale y conserva customerAction y actionRequiredSince si venía de actionRequired.
         - Si la pasarela anula, se aplica markCanceled; si no contesta, el cobro se queda en canceling, la operación responde 200 con el cobro en canceling (awaitingSince estampado) y lo resuelve el barrido.
         - Cuenta como que la pasarela no contesta todo lo que no sea una confirmación ni un rechazo de negocio explícito de la pasarela (un fallo de transporte, un error del lado de la pasarela, un límite de peticiones, nuestras credenciales rechazadas): ante la duda no se revierte el cobro, se responde en vuelo y lo resuelve el barrido.
         - Si la pasarela responde que el cobro ya terminó fallido (p. ej. el cliente falló la autenticación), se aplica markFailed con su motivo y la operación responde 200 con el cobro en failed.
+        - Si la pasarela responde que el cobro ya estaba capturado (la anulación no llegó a tiempo), se aplica markCaptured, que publica PaymentCaptured, y la operación responde 200 con el cobro en captured. No es un rechazo de la anulación: no se publica PaymentActionRejected ni se responde CANCEL_REJECTED.
+        - Si la pasarela da a la vez el estado final del cobro y una respuesta sobre la anulación, manda el estado final del cobro (captured, canceled o failed): un rechazo de la anulación solo se aplica si allí el cobro sigue en el estado de cancelOrigin.
         - Si la pasarela rechaza la anulación, el cobro vuelve al estado que dice cancelOrigin (con awaitingSince renovado y el mismo actionRequiredSince de antes si vuelve a actionRequired, vacío si vuelve a authorized), se vacía cancelOrigin, se publica PaymentActionRejected y responde CANCEL_REJECTED.
         - Si al aplicar el desenlace el cobro ya salió de su estado en vuelo por otra vía (el aviso de la pasarela o el barrido), se relee y se responde el cobro tal como esté, sin error; CONCURRENT_MODIFICATION queda para dos peticiones del consumidor que se cruzan.
         - Un rechazo de la pasarela confirma el cambio de estado y el evento aunque la operación responda con error.
@@ -1592,8 +1596,11 @@ components:
             valor y no una relación: el medio vive dentro del agregado Wallet.'
         refundedAmount:
           type: number
+          minimum: 0
+          multipleOf: 0.001
           description: 'Calculado: Suma de los importes de las devoluciones del cobro en estado succeeded; cero
-            si no hay ninguna.'
+            si no hay ninguna. Tiene la escala de Amount, que es el tipo de sus sumandos; no es Amount porque vale
+            cero sin devoluciones.'
         createdAt:
           type: string
           format: date-time
