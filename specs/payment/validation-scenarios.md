@@ -1,7 +1,7 @@
 # payment — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/payment v0.3.0. Contrato de validación para la fase de generación.
+> specs/payment v0.3.1. Contrato de validación para la fase de generación.
 
 > **Un único diseño, cualquier pasarela.** Estos escenarios no nombran ninguna pasarela y tienen que
 > pasar igual con todas las que el generador ofrezca. Hablan de la **pasarela de prueba**: el doble
@@ -71,7 +71,11 @@
   diga otra. El arnés puede pedirle, antes del `When`, que **rechace** la siguiente operación (con un
   motivo), que **exija autenticación**, que **no conteste** (registrando o no lo que recibió), que
   **avise** de un desenlace de un cobro que ya conoce, que **dé otro importe** al completar una
-  devolución, que conteste a una anulación (o, al consultarla, dé el cobro) como **ya capturado**, o
+  devolución, que conteste a una anulación (o, al consultarla, dé el cobro) como **ya capturado**, que
+  conteste a una captura (o, al consultarla, dé la captura) como **fallida** (`failed`, distinto de un
+  rechazo con motivo), que conteste a una anulación (o, al consultarla, dé el cobro) como **fallido**
+  con su motivo (`failed` con un `FailureReason`: es el estado del cobro, no un rechazo de la
+  anulación), o
   que acepte un medio con un **resumen de tarjeta incompleto** (sin alguno de `brand`,
   `last4`, `expMonth` o `expYear`). Un aviso de la pasarela va firmado como lo firma ella; el servidor nunca toma el
   desenlace de su contenido: se lo pregunta.
@@ -489,9 +493,11 @@ en `authorized` y `paymentMethodId: <m1>`.
 
 **Given**: un cobro `ch-060` en `pending` (la pasarela de prueba no contestó al cobro), un cobro
 `ch-061` autorizado cuya autorización la pasarela de prueba da por caducada, y un cobro `ch-062`
-autorizado cuya captura la pasarela de prueba rechaza.
+autorizado cuya captura la pasarela de prueba rechaza, y un cobro `ch-063` autorizado a cuya captura
+la pasarela de prueba responde que falló (`failed`).
 
-**When**: `capturePayment` sobre `ch-060`, sobre un id que no existe, sobre `ch-061` y sobre `ch-062`.
+**When**: `capturePayment` sobre `ch-060`, sobre un id que no existe, sobre `ch-061`, sobre `ch-062` y
+sobre `ch-063`.
 
 **Then**:
 1. `ch-060`: status `409` con `PAYMENT_NOT_CAPTURABLE`: `pending` no admite captura.
@@ -505,14 +511,19 @@ autorizado cuya captura la pasarela de prueba rechaza.
    refundRequestId: null, refundAmount: null, status: "authorized" }`.
 5. Se repite `capturePayment` sobre `ch-061`: status `409` con `PAYMENT_NOT_CAPTURABLE`, porque ya
    está `canceled`.
+6. `ch-063`: igual que `ch-062` —status `422` con `CAPTURE_REJECTED`, `getPayment` lo da en
+   `authorized` con `awaitingSince: null` y `paymentEvents` recibe **exactamente un**
+   `PaymentActionRejected` con `action: "capture"` y `status: "authorized"`—. **Ningún**
+   `PaymentFailed` para `ch-063`: un cobro autorizado no termina en `failed`, y una captura fallida es
+   un rechazo de la captura.
 
 **Orden de evaluación** (`capturePayment`):
 1. El cobro existe → `PAYMENT_NOT_FOUND` (`404`).
 2. Repetición: en `capturing`, `captured`, `refunding` o `refunded` → el cobro tal cual (`200`).
 3. No está en `authorized` → `PAYMENT_NOT_CAPTURABLE` (`409`).
 4. Paso a `capturing` → `CONCURRENT_MODIFICATION` (`409`) si otra petición del consumidor lo cambió.
-5. La pasarela: caducada → `AUTHORIZATION_EXPIRED` (`409`); otro rechazo → `CAPTURE_REJECTED`
-   (`422`); el cambio de estado y el evento se confirman igual.
+5. La pasarela: caducada → `AUTHORIZATION_EXPIRED` (`409`); otro rechazo, o la captura dada por
+   fallida → `CAPTURE_REJECTED` (`422`); el cambio de estado y el evento se confirman igual.
 
 ### FL-STL-003: se anula una autorización
 
@@ -915,6 +926,16 @@ tampoco recibió.
    queda en `failed`, y `paymentEvents` recibe **exactamente un**
    `PaymentActionRejected` con `data` `{ paymentId, chargeRequestId: "ch-312", customerRef: "cus-1", action: "refund", refundRequestId: "rf-020", refundAmount: 4.00, status: "captured" }`.
 
+**When**: `capturePayment` sobre un cobro autorizado `ch-316` cuya respuesta se pierde, y cuya captura
+la pasarela da después por fallida (`failed`); se envejece la marca y pasa un ciclo.
+
+**Then**:
+5b. La captura responde `200` con el cobro en `capturing`; el barrido lo devuelve a `authorized` con
+   `awaitingSince: null` y `failureReason: null`, y `paymentEvents` recibe **exactamente un**
+   `PaymentActionRejected` con `data` `{ paymentId, chargeRequestId: "ch-316", customerRef: "cus-1",
+   action: "capture", refundRequestId: null, refundAmount: null, status: "authorized" }` y **ningún**
+   `PaymentFailed`: `capturing → failed` no existe. Se puede volver a capturar.
+
 **When**: una devolución `rf-021` de 6.00 sobre un cobro capturado `ch-313` cuya respuesta se pierde,
 y que la pasarela completó por **5.00**; se envejece la marca y pasa un ciclo.
 
@@ -960,8 +981,8 @@ pasarela de prueba sigue dando por pendientes del cliente:
 - `ch-321`, recién entrado (su `actionRequiredSince` es de ahora), pero con su `awaitingSince`
   envejecido más allá de `unansweredAfterSeconds`;
 - `ch-322`, con `actionRequiredSince` y `awaitingSince` envejecidos igual que `ch-320`, y cuya
-  anulación la pasarela de prueba contesta
-  diciendo que el cliente **falló** la autenticación.
+  anulación la pasarela de prueba contesta con el cobro **fallido**, motivo `authenticationFailed`
+  (el cliente falló la autenticación; no es un rechazo de la anulación).
 
 **When**: pasa un ciclo del barrido.
 

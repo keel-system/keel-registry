@@ -1,5 +1,5 @@
 reviewedBy: keel-gap-sweep
-reviewedAt: 0.3.0
+reviewedAt: 0.3.1
 coverage:
 - class: 1
   units:
@@ -767,3 +767,12 @@ findings:
   severity: risk
   state: decided
   reason: 'Decidido (v0.3.0): se volvió a preguntar la 3.2 de cancelPayment junto con el hallazgo de clase 2, y su chosen, discarded y reason se reescribieron con la decisión (409 con el estado real para captured y failed).'
+- class: 13
+  unit: capturePayment
+  what: 'capturePayment y sweepPendingPayments dicen que manda el estado final del cobro «captured, canceled o
+    failed», pero el lifecycle no tiene capturing → failed y markFailed no admite capturing. Si la pasarela responde
+    failed a una captura, el cobro se queda en capturing sin camino, y cada generador elige entre dejarlo en vuelo,
+    darlo por fallido o tratarlo como rechazo (hallazgo de la generación .NET).'
+  severity: gap
+  state: decided
+  reason: 'Decidido (v0.3.1): un cobro autorizado no termina en failed. Una captura que la pasarela da por fallida es un rechazo de la captura: vuelve a authorized, PaymentActionRejected y CAPTURE_REJECTED, también en el barrido; si la autorización ya no existe, la pasarela lo da por cancelado (AUTHORIZATION_EXPIRED). Se quita failed de la lista de estados finales desde capturing. Lo cubren FL-STL-002 (punto 6) y FL-REC-002 (punto 5b).'

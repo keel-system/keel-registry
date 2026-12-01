@@ -1,6 +1,6 @@
 ---
 service: payment
-version: 0.3.0
+version: 0.3.1
 domain: commerce
 basePath: /api/v1
 m2mAuth:
@@ -239,7 +239,9 @@ Si la pasarela deja de conocer un cobro que ya había identificado (anomalía su
 en su estado de espera sin publicar nada hasta que alguien lo resuelve: un cobro que lleva mucho
 tiempo en vuelo es un aviso para el dueño del servicio. Cuando la pasarela da a la vez el estado
 final del cobro y una respuesta sobre la acción en vuelo, manda el estado final: un cobro que allí ya
-está capturado acaba en `captured` aunque la acción que pediste no se recibiera.
+está capturado acaba en `captured` aunque la acción que pediste no se recibiera. Un cobro autorizado
+nunca acaba en `failed`: si la pasarela da por fallida una captura, es una captura rechazada y el
+cobro vuelve a `authorized`.
 
 ### requestCharge
 
@@ -350,7 +352,7 @@ reciente al más antiguo (`createdAt` desc, `id` desc). Un titular sin cobros de
 | PAYMENT_NOT_FOUND | 404 | No existe un cobro con ese id. | No reintentar. |
 | PAYMENT_NOT_CAPTURABLE | 409 | El cobro no está en `authorized` ni en un estado de la repetición (`capturing`, `captured`, `refunding`, `refunded`). | No reintentar; consulta el estado. |
 | AUTHORIZATION_EXPIRED | 409 | La pasarela ya había cancelado la autorización; el cobro queda `canceled`. | No reintentar; pide un cobro nuevo. |
-| CAPTURE_REJECTED | 422 | La pasarela rechazó la captura; el cobro vuelve a `authorized`. | Se puede volver a intentar más tarde. |
+| CAPTURE_REJECTED | 422 | La pasarela rechazó la captura, o la dio por fallida; el cobro vuelve a `authorized` (nunca pasa a `failed`). | Se puede volver a intentar más tarde. |
 | CONCURRENT_MODIFICATION | 409 | Otra petición tuya cambió el cobro a la vez. | Consultar el cobro y decidir. |
 | INVARIANT_VIOLATED | 422 | La escritura dejaría el cobro fuera de una invariante del dominio (error del framework; ninguna operación declarada llega a provocarlo). | No reintentar; avisa al dueño del servicio. |
 
@@ -667,7 +669,8 @@ La pasarela completó una devolución. Emitido por `markRefunded`.
 
 ### PaymentActionRejected
 
-La pasarela rechazó (o nunca recibió) una captura, una anulación o una devolución, y el cobro volvió
+La pasarela rechazó (o nunca recibió) una captura, una anulación o una devolución —una captura que la
+pasarela da por fallida cuenta como rechazada—, y el cobro volvió
 al estado del que salió. Emitido por `capturePayment`, `cancelPayment`, `refundPayment` y
 `sweepPendingPayments`.
 

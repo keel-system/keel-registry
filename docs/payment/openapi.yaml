@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: payment
-  version: 0.3.0
+  version: 0.3.1
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -444,7 +444,8 @@ paths:
         - Si la pasarela captura, se aplica markCaptured; si no contesta, el cobro se queda en capturing, la operación responde 200 con el cobro en capturing (awaitingSince estampado) y lo resuelve el barrido.
         - Cuenta como que la pasarela no contesta todo lo que no sea una confirmación ni un rechazo de negocio explícito de la pasarela (un fallo de transporte, un error del lado de la pasarela, un límite de peticiones, nuestras credenciales rechazadas): ante la duda no se revierte el cobro, se responde en vuelo y lo resuelve el barrido.
         - Si la pasarela rechaza porque la autorización ya caducó, se aplica markCanceled y responde AUTHORIZATION_EXPIRED.
-        - Si la pasarela da a la vez el estado final del cobro y una respuesta sobre la captura, manda el estado final del cobro (captured, canceled o failed): un rechazo de la captura solo se aplica si allí el cobro sigue autorizado.
+        - Si la pasarela da a la vez el estado final del cobro y una respuesta sobre la captura, manda el estado final del cobro (captured o canceled): un rechazo de la captura solo se aplica si allí el cobro sigue autorizado.
+        - Un cobro autorizado no termina en failed: si la pasarela responde que la captura falló (failed), es un rechazo de la captura, no un desenlace del cobro; si la autorización ya no existe, la pasarela lo da por cancelado y aplica la regla de AUTHORIZATION_EXPIRED.
         - Si la pasarela rechaza por otro motivo, el cobro vuelve a authorized, se vacía awaitingSince, se publica PaymentActionRejected y responde CAPTURE_REJECTED.
         - Si al aplicar el desenlace el cobro ya salió de su estado en vuelo por otra vía (el aviso de la pasarela o el barrido), se relee y se responde el cobro tal como esté, sin error; CONCURRENT_MODIFICATION queda para dos peticiones del consumidor que se cruzan.
         - Un rechazo de la pasarela confirma el cambio de estado y el evento aunque la operación responda con error.

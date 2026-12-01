@@ -1,6 +1,6 @@
 # payment — Documento de diseño
 
-> specs/payment v0.3.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/payment v0.3.1. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -294,7 +294,8 @@ de lo que quedaba por devolver.
 **Reconciliación** — `sweepPendingPayments`, cada 5 minutos: consulta a la pasarela, hasta 100 por
 pasada y los más antiguos primero, los cobros que llevan más de 15 minutos esperando sin respuesta.
 Aplica lo que diga la pasarela, y manda el estado final que da al cobro (`captured`, `canceled` o
-`failed`) sobre lo que diga de la acción en vuelo (v0.3.0). Un cobro en `pending` que la pasarela no conoce pasa a `failed` con
+`failed`) sobre lo que diga de la acción en vuelo (v0.3.0). Un cobro en `capturing` nunca termina en
+`failed`: una captura que la pasarela da por fallida es una captura rechazada (v0.3.1). Un cobro en `pending` que la pasarela no conoce pasa a `failed` con
 `notReceived`; en cualquier otro estado, no conocerlo es una anomalía y el cobro no cambia hasta la
 siguiente pasada. Una acción que nunca recibió vuelve al estado de origen. Anula los cobros que llevan
 más de `actionRequiredTimeoutHours` (24 h) esperando el 3DS. Si la pasarela no contesta, sigue
@@ -469,6 +470,14 @@ lo que quedaba se topa, en vez de romper el check en una operación interna y de
   cobro sigue en el estado de origen. Vale en el barrido, en `cancelPayment` y en `capturePayment`.
   *Descartado*: dejar la precedencia al traductor de cada pasarela, que podía devolver a `authorized`
   un cobro con el dinero ya cobrado.
+- **Una captura fallida es una captura rechazada** (v0.3.1, hallazgo de la generación .NET). Un cobro
+  autorizado no termina en `failed`: si la pasarela da por fallida (`failed`) una captura, al
+  contestarla o al consultarla el barrido, el cobro vuelve a `authorized` con `PaymentActionRejected`
+  y `capturePayment` responde `CAPTURE_REJECTED`; si la autorización ya no existe, la pasarela lo da
+  por cancelado (`AUTHORIZATION_EXPIRED`). Por eso, desde `capturing`, el estado final que manda es
+  `captured` o `canceled`. *Descartado*: la arista `capturing → failed`, que habría hecho llegar un
+  `PaymentFailed` después de un `PaymentAuthorized` a consumidores que no lo esperan (y ya se había
+  descartado en v0.2.4); y dejar el cobro en `capturing`, que el barrido no habría resuelto nunca.
 - **El reintento de una anulación que acabó en `captured` o `failed` responde `409`**
   (`PAYMENT_NOT_CANCELABLE`, v0.3.0). La repetición por estado solo cubre `canceling` y `canceled`.
   *Descartado*: devolver `200` con el cobro, que respondería igual a quien nunca pidió anular un cobro
