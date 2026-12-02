@@ -1,6 +1,6 @@
 # notifications — Documento de diseño
 
-> specs/notifications v0.3.1. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/notifications v0.4.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -290,8 +290,8 @@ envía hasta 200 `queued` por antigüedad, despachando `sendQueuedMessage` con c
 (`dispatches`, declarado desde la v0.3.1). `sendQueuedMessage` (interna) es **el único emisor**: su
 guarda es la transición `queued → sending`, que se confirma antes de hablar con el relay.
 
-**Consulta** — `getMessage` y `listMessages` (filtros por llamante, estado, plantilla, destinatario
-y ventana temporal; orden `requestedAt` desc + `id`; el cliente puede ordenar por `requestedAt` o
+**Consulta** — `getMessage` y `listMessages` (filtros por llamante —`?requester=`, que elige el
+back-office y nunca sale del token—, estado, plantilla, destinatario y ventana temporal; orden `requestedAt` desc + `id`; el cliente puede ordenar por `requestedAt` o
 `templateCode`).
 
 **Supresión** — `suppressAddress` (no-op si ya está activa, reactiva si está liberada),
@@ -405,8 +405,18 @@ columnas que ofrece cada pantalla: plantillas por `code` y `name`, versiones por
 `publishedAt`, mensajes por `requestedAt` y `templateCode`, supresiones por `suppressedAt`. Solo
 columnas con índice que las sirva; `address` no se ofrece porque es dato personal, y ningún enum
 (`status`, `reason`), porque no tiene orden de negocio. `?sort=name` ordena por punto de código, sin
-colación de idioma: el back-office busca plantillas por `code`. *Descartado*: listados sin `?sort`;
-ofrecer todas las columnas con un índice por cada una.
+colación de idioma: el back-office busca plantillas por `code`. Como el `id` desempata siempre,
+`?sort=templateCode` lo sostiene el índice `[templateCode, id]` (añadido en la v0.4.0: el de
+`[templateCode, requestedAt]` no sirve a ese orden). *Descartado*: listados sin `?sort`; ofrecer
+todas las columnas con un índice por cada una.
+
+**El filtro por llamante se llama `requester`, no `requestedBy`** (§3.8, v0.4.0). `requestedBy` es el
+campo de la identidad del llamante (`callerIdentity`), y el DSL lo estampa desde el token en toda
+operación que lo reciba: la corrida keel-spring de la v0.3.1 lo estampó en `listMessages`, una query
+de usuarios, y el back-office recibió páginas vacías. `requester` filtra por igualdad sobre
+`requestedBy` sin ambigüedad para ningún generador. Es incompatible (`?requestedBy=` deja de
+filtrar) y solo afecta a la SPA de back-office, que se despliega junto al servidor: no hay alias.
+*Descartado*: contestar el hueco como defecto del generador y dejar la ambigüedad a los demás.
 
 **Retención como parámetro** (`personalDataRetentionMonths`, meses de calendario, 18). Hace la purga
 verificable en pruebas (valor 0).

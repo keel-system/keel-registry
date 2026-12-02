@@ -278,7 +278,7 @@ operations:
     kind: query
     input:
       fields:
-        requestedBy:   { type: string, constraints: { maxLength: 128 } }
+        requester:     { type: string, constraints: { maxLength: 128 }, filter: { field: requestedBy, op: eq }, description: "Filtro explícito del back-office por el sistema llamante (requestedBy). No es la identidad del token: el servidor nunca lo estampa." }
         status:        { type: MessageStatus }
         templateCode:  { type: TemplateCode }
         recipient:     { type: EmailAddress, compare: ignore-case, personal: true }

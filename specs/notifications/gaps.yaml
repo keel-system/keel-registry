@@ -1,5 +1,5 @@
 reviewedBy: keel-gap-sweep
-reviewedAt: 0.3.0
+reviewedAt: 0.4.0
 
 coverage:
   - class: 1
@@ -582,26 +582,9 @@ findings:
     severity: risk
     state: accepted
     reason: >-
-      Aceptado en decisions.yaml, structural 3.9b persistence.audit.authorship (since 0.3.0): se
+      Aceptado en decisions.yaml, structural 3.9b persistence.audit.authorship (since 0.4.0): se
       acepta que un rebote que reactiva una dirección tape quién la había liberado; la autoría
       registra la última escritura, no el historial.
-
-  - class: 19
-    unit: SenderSettings
-    what: >-
-      configureSenderSettings reemplaza senderAddress, senderName y replyToAddress sin historial
-      (no hay audit.history) y authorship solo guarda la última escritura: no se puede responder
-      desde qué remitente o reply-to salió el servicio antes ni quién lo cambió, que es lo que se
-      investiga si alguien redirige las respuestas de los clientes cambiando replyToAddress.
-      Propuesta: persistence.keel.yaml, audit.history: [SenderSettings] con una query
-      getSenderSettingsHistory (output { history: SenderSettings, paginated: true }, permiso
-      sender:read), o aceptarlo en decisions.yaml junto al 3.9b.
-    severity: risk
-    state: accepted
-    reason: >-
-      Sin historial del remitente, aceptado en decisions.yaml (3.9b
-      persistence.audit.authorship): cada mensaje congela el remitente con el que se aceptó,
-      así que desde qué dirección salió cada correo no se pierde. Decidido por el diseñador.
 
   - class: 5
     unit: listTemplates
@@ -648,8 +631,9 @@ findings:
     severity: risk
     state: decided
     reason: >-
-      listMessages.sortable recortado a [requestedAt, templateCode], servidos por
-      [requestedAt] y [templateCode, requestedAt].
+      listMessages.sortable recortado a [requestedAt, templateCode]. Corregido en la v0.4.0: el
+      orden por defecto lo sirve [requestedAt], pero ?sort=templateCode (que desempata por id) no lo
+      servía [templateCode, requestedAt]; se añade el índice [templateCode, id].
 
   - class: 14
     unit: SuppressedAddress
@@ -739,3 +723,40 @@ findings:
       If-Match sobre una ruta que nombra su recurso; mover la ruta sería major. Gana la última
       escritura; el bloqueo optimista (3.9) y la autoría (3.9b) quedan. Decidido por el
       diseñador.
+
+  # ── Barrido de la v0.4.0 (listMessages: el filtro requestedBy pasa a requester) ──
+
+  - class: 9
+    unit: listMessages
+    what: >-
+      El input de filtro se llamaba requestedBy, que es security.authentication.callerIdentity.field:
+      un generador (keel-spring, v0.3.1) lo estampó desde el token en esta query de usuarios, así que
+      el filtro del back-office quedaba sustituido por la identidad del operador y devolvía páginas
+      vacías. Ninguna otra operación recibe requestedBy en su input salvo requestNotification y
+      findMessageByIdempotencyKey, las dos audience services, donde sí debe ser la identidad
+      estampada (y la suscripción NotificationRequested nombra el mismo field).
+    severity: gap
+    state: decided
+    reason: >-
+      use-cases.keel.yaml, listMessages.input.requester con filter { field: requestedBy, op: eq } y
+      description que dice que no es la identidad del token; decisions.yaml (3.8 api.pagination,
+      since 0.4.0) recoge el cambio a ?requester= como incompatible y aceptado.
+
+  - class: 15
+    unit: listMessages
+    what: >-
+      El cambio de ?requestedBy= a ?requester= es incompatible y se hace bajo el mismo basePath
+      /api/v1, y ni el diseño ni el DSL dicen qué responde el servidor a un query param no declarado.
+      Una SPA sin actualizar que siga mandando ?requestedBy=billing recibe, según el stack, la
+      lista entera sin filtrar (el parámetro se ignora en silencio y la pantalla miente sobre lo que
+      filtra) o un 400; los dos servidores del mismo diseño divergen y ningún escenario lo fija.
+      Propuesta: decidir en decisions.yaml (3.8) que el servidor y la SPA se despliegan juntos y
+      fijar en FL-MSG-001 qué devuelve ?requestedBy=billing (400 por parámetro desconocido, o
+      ignorado con la lista completa); o, si no pueden desplegarse juntos, mantener requestedBy un
+      tiempo como alias declarado en otra ruta o versión del basePath.
+    severity: risk
+    state: accepted
+    reason: >-
+      El servidor y la SPA de back-office, su único consumidor, se despliegan juntos; no hay alias
+      de ?requestedBy=. No se fija la respuesta a un query param no declarado, igual que en el resto
+      del API (decisions.yaml 3.8). Decidido por el diseñador en la v0.4.0.

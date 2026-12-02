@@ -36,6 +36,7 @@ entities:
       - [requestedAt]                       # listMessages por defecto
       - [recipients]                        # filtro por destinatario (índice multivalor)
       - [templateCode, requestedAt]
+      - [templateCode, id]                  # ?sort=templateCode (el id siempre desempata)
       - [requestedBy, requestedAt]
       - [personalDataPurgedAt, requestedAt] # barrido de purga
 

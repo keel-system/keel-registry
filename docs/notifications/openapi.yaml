@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: notifications
-  version: 0.3.1
+  version: 0.4.0
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -946,12 +946,13 @@ paths:
       description: '- recipient casa con los mensajes cuya lista recipients contiene esa dirección; un mensaje purgado
         no casa nunca.'
       parameters:
-      - name: requestedBy
+      - name: requester
         in: query
         required: false
         schema:
           type: string
           maxLength: 128
+          description: 'Filtro explícito del back-office por el sistema llamante (requestedBy). No es la identidad del token: el servidor nunca lo estampa.'
       - name: status
         in: query
         required: false

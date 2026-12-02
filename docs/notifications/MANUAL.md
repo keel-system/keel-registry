@@ -1,6 +1,6 @@
 # Manual de uso por actor de notifications
 
-> specs/notifications v0.3.1. Generado con `keel describe notifications --manual`: no se edita, se cambia el diseño y se vuelve a generar.
+> specs/notifications v0.4.0. Generado con `keel describe notifications --manual`: no se edita, se cambia el diseño y se vuelve a generar.
 
 ## Actores
 

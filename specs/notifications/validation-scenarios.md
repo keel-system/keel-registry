@@ -1,7 +1,7 @@
 # notifications — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/notifications v0.3.1. Contrato de validación para la fase de generación.
+> specs/notifications v0.4.0. Contrato de validación para la fase de generación.
 
 ## Convenciones de determinación
 
@@ -12,6 +12,12 @@
 - **Fechas**: todo instante es ISO-8601 en UTC. Se verifica por forma y por relación
   (`requestedAt` ≤ `sendingSince` ≤ `sentAt`; un valor que «no cambia» es igual al leído antes),
   nunca por valor exacto.
+- **Instantes encadenados**: entre dos escrituras que un escenario encadena, el arnés espera a que el
+  reloj del servidor avance (lee el instante devuelto por la primera y no lanza la segunda hasta
+  pasado al menos 1 ms), así que los instantes generados (`requestedAt`, `suppressedAt`…) de un mismo
+  escenario son estrictamente crecientes en el orden en que se crean. Un escenario que afirma un
+  orden o una ventana por instante cuenta con ello; el desempate por `id` solo lo ejercita quien lo
+  diga expresamente.
 - **Identificadores generados**: forma uuid, verificados por reutilización simbólica (`m1`, `v1`…),
   nunca por valor literal.
 - **Mayúsculas** (declarado en el YAML): toda dirección de correo se normaliza a minúsculas antes de
@@ -443,7 +449,8 @@ suprime `blocked@example.com` (`PUT /api/v1/suppressions/blocked@example.com` co
 8. El asunto renderizado cabe en 300 caracteres → `RENDERED_SUBJECT_TOO_LONG` (`422`).
 9. Ningún destinatario suprimido → `RECIPIENT_SUPPRESSED` (`422`).
 
-**Casos borde**:
+**Casos borde** (cada uno parte del Given en su propio estado, no del que dejan los pasos 1 a 8: los
+que se aceptan con `202` sí producen correo, y no cuentan para el buzón vacío del Then 8):
 - `templateCode: "no-existe"` **y** sin `amount` **y** destinatario suprimido → `404 TEMPLATE_NOT_FOUND`.
 - `templateCode: "draft-tpl"` con variables repetidas → `422 DUPLICATE_TEMPLATE_VARIABLES` (la 1 precede a todo).
 - Sin `amount` **y** destinatario suprimido → `422 MISSING_TEMPLATE_VARIABLES` (la 6 precede a la 9).
@@ -791,10 +798,11 @@ y `mail-provider` vuelve a reportar el rebote permanente.
 **Then**:
 1. `getMessage` de `key-0001` → `200` con la proyección completa de `EmailMessage`.
 2. `getMessage` de un id inexistente → `404 MESSAGE_NOT_FOUND`.
-3. `listMessages` sin filtros → `items` = [`key-0003`, `key-0002`, `key-0001`] (`requestedAt` descendente,
-   desempate por `id` ascendente), `totalElements: 3`.
+3. `listMessages` sin filtros → `items` = [`key-0003`, `key-0002`, `key-0001`] (`requestedAt` descendente;
+   con instantes encadenados no hay empate), `totalElements: 3`.
 4. `?recipient=ANA@example.com` → [`key-0001`].
-5. `?requestedBy=billing` → [`key-0002`, `key-0001`]; `?requestedBy=shipping` → [`key-0003`];
+5. `?requester=billing` → [`key-0002`, `key-0001`]; `?requester=shipping` → [`key-0003`] (el filtro
+   lo elige el back-office: la identidad del token de `operator` no filtra nada);
    `?status=failed` → [`key-0003`]; `?templateCode=invoice-issued&status=sent` → [`key-0002`, `key-0001`].
 6. `?requestedFrom=<requestedAt de key-0002>` → [`key-0003`, `key-0002`] (inclusivo);
    `?requestedTo=<requestedAt de key-0002>` → [`key-0001`] (exclusivo).
