@@ -1,6 +1,6 @@
 # room-bookings — Documento de diseño
 
-> specs/room-bookings v0.1.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/room-bookings v0.1.1. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -187,7 +187,10 @@ Todas las operaciones son para usuarios (`audience: users`); no hay superficie s
   confirmación tardía. La sala se libera en el instante exacto del vencimiento, tarde lo que tarde el cronómetro.
 - **Evento al confirmar, no al retener.** Las retenciones que caducan nunca tocan el calendario.
 - **Idempotencia** (§3.2). `createBooking` e `importRooms`: `client-key` 24 h, por llamante y obligatoria (sin ella,
-  el reintento tras un timeout choca con lo que él mismo creó). `confirmBooking`, `cancelBooking`, `retireRoom`,
+  el reintento tras un timeout choca con lo que él mismo creó). En `createBooking` el ámbito por llamante se declara
+  (`partitionBy`); en el lote `importRooms` lo pone el propio mecanismo, que acota la clave por quien lanza el lote
+  (desde 0.1.1). Descartado en el lote: `payload-hash`, que quitaría la cabecera obligatoria y fundiría dos lotes
+  idénticos lanzados a propósito. `confirmBooking`, `cancelBooking`, `retireRoom`,
   `expireBooking` y `syncCalendarEvents`: idempotentes por estado. `updateRoom` y `changeBooking`: sin clave, los
   protege `If-Match`.
 - **Sin caché** (§3.3). No hay eventos con los que invalidarla y una agenda rancia enseña libre un hueco ocupado.

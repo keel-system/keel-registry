@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- keel:version 0.1.0 -->
+<!-- keel:version 0.1.1 -->
 <!--
   Panel de servicio Keel — plantilla de forma fija.
   NO edites el markup, el CSS ni el JS al generar: copia este archivo tal cual y sustituye
@@ -189,7 +189,7 @@
 const KEEL = {
   "service": {
     "name": "room-bookings",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Gestiona las salas de reuniones de una oficina y sus reservas, sin solapes ni exceso de aforo, y refleja cada reserva confirmada como evento en un calendario externo.",
     "domain": "workplace",
     "generatedAt": "2026-12-06"
@@ -432,10 +432,7 @@ const KEEL = {
       ],
       "idempotency": {
         "keySource": "client-key",
-        "ttlSeconds": 86400,
-        "partitionBy": [
-          "callerSubject"
-        ]
+        "ttlSeconds": 86400
       },
       "security": {
         "level": "admin",

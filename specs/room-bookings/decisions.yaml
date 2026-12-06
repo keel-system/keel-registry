@@ -14,12 +14,14 @@ structural:
     since: 0.1.0
   - section: '3.2'
     scope: use-cases.importRooms.idempotency
-    chosen: client-key 24 h, acotada por callerSubject
-    discarded: sin idempotencia; idempotencia solo en createBooking
+    chosen: client-key 24 h (en un lote la clave ya va acotada por quien lo lanza, sin partitionBy)
+    discarded: sin idempotencia; idempotencia solo en createBooking; payload-hash (quitaría la cabecera obligatoria y fundiría dos lotes idénticos lanzados a propósito)
     reason: >-
       Sin clave, reenviar un lote que se creó entero devuelve ROOM_NAME_TAKEN en cada fila. Con ella el
       reintento devuelve el mismo 207, y un lote cortado a mitad se reanuda desde el último elemento confirmado.
-    since: 0.1.0
+      En 0.1.1 se quitó partitionBy: en un lote el ámbito por llamante lo pone el propio mecanismo, así que
+      dos gestores con la misma clave siguen sin verse.
+    since: 0.1.1
   - section: '3.2'
     scope: use-cases.confirmBooking
     chosen: idempotente por estado (confirmed se devuelve tal cual, sin volver a llamar al calendario)

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "room-bookings",
-    "description": "Flujos de validación de room-bookings v0.1.0 (validation-scenarios.md). Importa y ejecuta antes auth-collection.json. Los pasos que exigen el arnés (calendario de prueba, ageForDeadline, esperas, concurrencia) lo dicen en su descripción.",
+    "description": "Flujos de validación de room-bookings v0.1.1 (validation-scenarios.md). Importa y ejecuta antes auth-collection.json. Los pasos que exigen el arnés (calendario de prueba, ageForDeadline, esperas, concurrencia) lo dicen en su descripción.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -7061,7 +7061,7 @@
     },
     {
       "key": "keelVersion",
-      "value": "0.1.0"
+      "value": "0.1.1"
     },
     {
       "key": "webOrigin",

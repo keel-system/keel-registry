@@ -13,7 +13,7 @@ operations:
         callerSubject: { type: string, required: true, description: "Sujeto autenticado; lo estampa el servidor.", constraints: { maxLength: 255 } }
         rooms: { type: RoomDraft, list: true, required: true, constraints: { minItems: 1, maxItems: 200 } }
     output: "void"
-    idempotency: { keySource: client-key, ttlSeconds: 86400, partitionBy: [callerSubject] }
+    idempotency: { keySource: client-key, ttlSeconds: 86400 }
     rules:
       - "Cada sala nace en estado active; los flags de equipamiento ausentes valen false."
       - "El nombre se compara ignorando mayúsculas y acentos, contra las salas existentes (también las retiradas) y contra las anteriores del mismo lote."

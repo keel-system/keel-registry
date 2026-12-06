@@ -340,7 +340,7 @@
       "variant": "room-bookings",
       "service": {
         "name": "room-bookings",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "dsl": "2.33",
         "domain": "workplace",
         "basedOn": null,
