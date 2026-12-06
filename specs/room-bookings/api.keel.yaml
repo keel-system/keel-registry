@@ -1,0 +1,32 @@
+# Capa api — cómo se exponen las operaciones por REST.
+# Toda reserva cuelga de su sala en la ruta: /rooms/{roomId}/bookings/{bookingId}.
+
+style: rest
+basePath: /api/v1
+defaultAudience: users
+
+endpoints:
+  # --- Salas ---
+  importRooms:      { method: POST,  path: "/rooms/batch" }
+  updateRoom:       { method: PATCH, path: "/rooms/{roomId}" }
+  retireRoom:       { method: POST,  path: "/rooms/{roomId}/retire", successStatus: 200 }
+  getRoom:          { method: GET,   path: "/rooms/{roomId}" }
+  searchRooms:      { method: GET,   path: "/rooms" }
+
+  # --- Reservas ---
+  createBooking:    { method: POST,  path: "/rooms/{roomId}/bookings", successStatus: 201 }
+  confirmBooking:   { method: POST,  path: "/rooms/{roomId}/bookings/{bookingId}/confirm", successStatus: 200 }
+  changeBooking:    { method: PATCH, path: "/rooms/{roomId}/bookings/{bookingId}" }
+  cancelBooking:    { method: POST,  path: "/rooms/{roomId}/bookings/{bookingId}/cancel", successStatus: 200 }
+  getBooking:       { method: GET,   path: "/rooms/{roomId}/bookings/{bookingId}" }
+  listRoomBookings: { method: GET,   path: "/rooms/{roomId}/bookings" }
+  listMyBookings:   { method: GET,   path: "/me/bookings" }
+
+  # --- Espejo del calendario (disparador manual del barrido) ---
+  syncCalendarEvents: { method: POST, path: "/calendar-sync", successStatus: 204 }
+
+pagination: { style: offset, defaultSize: 20, maxSize: 100 }
+
+concurrency:
+  conditionalWrites: required
+  operations: [changeBooking, updateRoom]

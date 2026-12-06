@@ -1,0 +1,101 @@
+# Capa domain — modelado del dominio: value types, entidades, relaciones, ciclo de vida e invariantes.
+# Cero tecnología: nada de tablas, ORMs ni frameworks.
+
+types:
+  RoomKind:
+    description: "Tipo de sala según su uso: cabina para pocas personas, sala de reuniones, sala de dirección o aula de formación."
+    values: [huddle, meeting, boardroom, training]
+
+  RoomDraft:
+    description: "Una sala tal como llega en el alta en lote: todo lo que la define salvo su id y su estado."
+    fields:
+      name:               { type: string, required: true, description: "Nombre de la sala.", constraints: { minLength: 1, maxLength: 80 } }
+      description:        { type: text, description: "Texto libre sobre la sala.", constraints: { maxLength: 2000 } }
+      location:           { type: string, required: true, description: "Planta o ala de la oficina.", constraints: { minLength: 1, maxLength: 120 } }
+      capacity:           { type: int, required: true, description: "Aforo máximo.", constraints: { min: 1, max: 500 } }
+      kind:               { type: RoomKind, required: true, description: "Tipo de sala." }
+      hasProjector:       { type: boolean, description: "Tiene proyector; ausente es false." }
+      hasWhiteboard:      { type: boolean, description: "Tiene pizarra; ausente es false." }
+      hasVideoConference: { type: boolean, description: "Tiene videoconferencia; ausente es false." }
+      hasDisplay:         { type: boolean, description: "Tiene pantalla; ausente es false." }
+      hasPhone:           { type: boolean, description: "Tiene teléfono de conferencia; ausente es false." }
+      accessible:         { type: boolean, description: "Es accesible; ausente es false." }
+
+  RoomStatus:
+    description: "Situación operativa de la sala."
+    values: [active, retired]
+
+  CalendarSync:
+    description: "Estado del espejo de la reserva en el calendario externo: lo refleja (synced, o no hay nada que reflejar); tiene un cambio pendiente que el barrido reintentará (outdated); el proveedor rechazó el cambio con un 4xx y nadie lo reintenta hasta que la reserva vuelva a cambiar (rejected); o la franja terminó con el cambio sin aplicar y ya no se intentará (abandoned)."
+    values: [synced, outdated, rejected, abandoned]
+
+  BookingStatus:
+    description: "Situación de una reserva: retenida, confirmada, caducada o anulada."
+    values: [pending, confirmed, expired, cancelled]
+
+entities:
+  Room:
+    description: "Sala de reuniones de la oficina. Es dueña de sus reservas: toda reserva se crea, cambia y anula a través de su sala."
+    fields:
+      id:          { type: uuid, id: true, generated: true }
+      name:        { type: string, required: true, unique: true, compare: ignore-case-accents, description: "Nombre con el que se conoce la sala en la oficina.", constraints: { minLength: 1, maxLength: 80 } }
+      description: { type: text, description: "Texto libre sobre la sala (ubicación, vistas, indicaciones de acceso).", constraints: { maxLength: 2000 } }
+      location:    { type: string, required: true, description: "Dónde está la sala dentro de la oficina (planta, ala).", constraints: { minLength: 1, maxLength: 120 } }
+      capacity:    { type: int, required: true, description: "Número máximo de asistentes que admite la sala.", constraints: { min: 1, max: 500 } }
+      kind:        { type: RoomKind, required: true, description: "Tipo de sala según su uso." }
+      hasProjector:       { type: boolean, required: true, default: false, description: "La sala tiene proyector." }
+      hasWhiteboard:      { type: boolean, required: true, default: false, description: "La sala tiene pizarra." }
+      hasVideoConference: { type: boolean, required: true, default: false, description: "La sala tiene equipo de videoconferencia." }
+      hasDisplay:         { type: boolean, required: true, default: false, description: "La sala tiene pantalla para compartir." }
+      hasPhone:           { type: boolean, required: true, default: false, description: "La sala tiene teléfono de conferencia." }
+      accessible:         { type: boolean, required: true, default: false, description: "La sala es accesible para personas con movilidad reducida." }
+      status:      { type: RoomStatus, required: true, default: active, description: "Una sala retirada no admite reservas nuevas ni cambios; sus reservas siguen consultables." }
+    relations:
+      bookings: { entity: Booking, cardinality: one-to-many, description: "Reservas de la sala, en cualquier estado." }
+    lifecycle:
+      field: status
+      transitions:
+        active:  [retired]
+        retired: []
+    invariants:
+      - "Una reserva ocupa su sala si está confirmed, o si está pending con el plazo sin vencer (heldAt + holdMinutes posterior al instante) y su startsAt es posterior al instante. Una pending vencida o ya empezada no ocupa la sala aunque expireBooking aún no la haya caducado."
+      - "Dos reservas de la misma sala que la ocupan nunca solapan sus franjas: las franjas son intervalos semiabiertos [startsAt, endsAt), así que una que empieza justo cuando otra acaba no solapa."
+      - "Toda reserva que ocupa la sala tiene attendees menor o igual que la capacity de la sala en el momento en que se creó o cambió la reserva."
+
+  Booking:
+    description: "Reserva de una franja de una sala para una reunión. Nace retenida (pending) y caduca sola si su organizador no la confirma a tiempo."
+    fields:
+      id:              { type: uuid, id: true, generated: true }
+      title:           { type: string, required: true, description: "Asunto de la reunión, el que aparece en el evento del calendario.", constraints: { minLength: 1, maxLength: 120 } }
+      organizerId:     { type: string, required: true, personal: true, description: "Sujeto autenticado que creó la reserva; la toma el servidor de la identidad del llamante, nunca del cuerpo.", constraints: { maxLength: 255 } }
+      attendees:       { type: int, required: true, description: "Número de asistentes previstos.", constraints: { min: 1, max: 500 } }
+      startsAt:        { type: timestamp, required: true, description: "Inicio de la franja (incluido)." }
+      endsAt:          { type: timestamp, required: true, description: "Fin de la franja (excluido)." }
+      status:          { type: BookingStatus, required: true, default: pending, description: "Situación de la reserva; qué estados ocupan la sala lo dice la invariante de Room." }
+      heldAt:          { type: timestamp, required: true, description: "Instante en que se retuvo la franja; lo estampa createBooking y desde él cuenta el plazo de confirmación. No cambia después." }
+      calendarEventId: { type: string, description: "Id del último evento que el calendario creó para la reserva y que aún no se sabe anulado. Lo escriben confirmBooking, changeBooking y syncCalendarEvents al crear un evento, y vuelve a null cuando se anula; null mientras no hay evento. Puede ser de una revisión anterior mientras calendarSync es outdated.", constraints: { maxLength: 255 } }
+      calendarRevision: { type: int, required: true, default: 0, constraints: { min: 0 }, description: "Contador que escribe el servidor y ningún input admite: empieza en 0 y sube en uno con cada cambio que el calendario tiene que reflejar (la confirmación, un cambio de title, startsAt o endsAt de una confirmed, y la anulación de una confirmed). Viaja en createEvent y hace única la clave de idempotencia por revisión." }
+      calendarSync:    { type: CalendarSync, required: true, default: synced, description: "Estado del espejo en el calendario. Una pending, una expired y una cancelled sin evento que anular son synced: no hay nada que reflejar." }
+    checks:
+      - { field: endsAt, op: gt, than: startsAt, error: INVALID_TIME_SLOT }
+      - { forbids: calendarEventId, when: { field: status, in: [pending, expired] } }
+    lifecycle:
+      field: status
+      transitions:
+        pending:   [confirmed, expired, cancelled]
+        confirmed: [cancelled]
+        expired:   []
+        cancelled: []
+      deadlines:
+        pending:
+          after: { parameter: holdMinutes, unit: minutes }
+          since: heldAt
+          to: expired
+          by: expireBooking
+          lateAction: { error: BOOKING_EXPIRED }
+
+aggregates:
+  Room:
+    description: "La sala y sus reservas cambian juntas: la ausencia de solape y la capacidad solo se pueden garantizar mirando todas las reservas vivas de la sala en la misma transacción."
+    root: Room
+    entities: [Booking]

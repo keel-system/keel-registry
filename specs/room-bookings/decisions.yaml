@@ -1,0 +1,207 @@
+# Decisiones del diseño: estructurales (tomadas por el diseñador, catálogo de /keel-design)
+# y obligaciones aceptadas por escrito (docs/design-obligations.md).
+# No forma parte del DSL: registra qué se decidió, qué se descartó y por qué.
+
+structural:
+  - section: '3.2'
+    scope: use-cases.createBooking.idempotency
+    chosen: client-key 24 h, acotada por callerSubject
+    discarded: sin idempotencia
+    reason: >-
+      Sin clave, el reintento tras un timeout choca con la reserva que él mismo creó (409 SLOT_UNAVAILABLE)
+      y el organizador no sabe si reservó. Con la clave, repetir devuelve la reserva original; el ámbito por
+      llamante evita que dos organizadores que eligen la misma clave se vean.
+    since: 0.1.0
+  - section: '3.2'
+    scope: use-cases.importRooms.idempotency
+    chosen: client-key 24 h, acotada por callerSubject
+    discarded: sin idempotencia; idempotencia solo en createBooking
+    reason: >-
+      Sin clave, reenviar un lote que se creó entero devuelve ROOM_NAME_TAKEN en cada fila. Con ella el
+      reintento devuelve el mismo 207, y un lote cortado a mitad se reanuda desde el último elemento confirmado.
+    since: 0.1.0
+  - section: '3.2'
+    scope: use-cases.confirmBooking
+    chosen: idempotente por estado (confirmed se devuelve tal cual, sin volver a llamar al calendario)
+    discarded: 409 en la repetición
+    reason: >-
+      El organizador reintenta tras un timeout; sin esto recibiría un 409 aunque la confirmación se hizo.
+      La arista pending → confirmed es irrepetible, así que el calendario nunca recibe dos eventos de la misma
+      reserva, y la garantía no caduca.
+    since: 0.1.0
+  - section: '3.2'
+    scope: use-cases.cancelBooking
+    chosen: idempotente por estado (cancelled se devuelve tal cual, sin volver a llamar al calendario)
+    discarded: 409 en la repetición
+    reason: Mismo criterio que confirmBooking; la arista hacia cancelled es irrepetible.
+    since: 0.1.0
+  - section: '3.2'
+    scope: use-cases.retireRoom
+    chosen: idempotente por estado (una sala ya retirada se devuelve tal cual, 200)
+    discarded: 409 ROOM_RETIRED en la repetición
+    reason: >-
+      El gestor que reintenta tras un timeout no debe recibir un error por una retirada que sí se hizo; la
+      arista active → retired es irrepetible y no hay efecto fuera del proceso.
+    since: 0.1.0
+  - section: '3.2'
+    scope: use-cases.updateRoom
+    chosen: sin clave de idempotencia; la protege If-Match (required)
+    discarded: client-key
+    reason: >-
+      Fija valores, no los suma, y un reintento a ciegas tras un timeout lleva el ETag viejo: recibe 412 y el
+      cliente relee. No hay efecto fuera del proceso.
+    since: 0.1.0
+  - section: '3.2'
+    scope: use-cases.changeBooking
+    chosen: sin clave de idempotencia; la protege If-Match (required) y la clave por revisión del calendario
+    discarded: client-key
+    reason: >-
+      Mismo criterio que updateRoom: el reintento a ciegas recibe 412. El efecto en el calendario no se duplica
+      porque createEvent lleva la calendarRevision en su clave.
+    since: 0.1.0
+  - section: '3.2'
+    scope: use-cases.expireBooking
+    chosen: idempotente por estado (no-op si la reserva ya no está pending)
+    discarded: registro de despachos
+    reason: El cronómetro puede despacharla más de una vez (reintento tras un 409); la transición es irrepetible.
+    since: 0.1.0
+  - section: '3.2'
+    scope: use-cases.syncCalendarEvents
+    chosen: idempotente por estado (trabaja solo sobre outdated; no se solapa consigo mismo)
+    discarded: registro de ciclos
+    reason: >-
+      Repetir el barrido, por reloj o a mano, solo vuelve a mirar lo que sigue outdated; las llamadas al
+      calendario llevan clave por revisión, así que una segunda ejecución no duplica eventos.
+    since: 0.1.0
+  - section: '3.3'
+    scope: use-cases
+    chosen: sin caché en ninguna query
+    discarded: caché corta (60 s) en getRoom y searchRooms
+    reason: >-
+      El servicio no publica eventos con los que invalidarla, y una agenda rancia enseña libre un hueco ya
+      reservado: el usuario se entera con un 409 al reservar. Las lecturas son baratas (una oficina).
+    since: 0.1.0
+  - section: '3.9'
+    scope: use-cases
+    chosen: bloqueo optimista sobre la raíz Room; la perdedora recibe 409 CONCURRENT_MODIFICATION
+    discarded: último gana
+    reason: >-
+      createBooking y changeBooking leen las reservas vivas de la sala y deciden si hay solape: dos peticiones
+      simultáneas leerían «libre» a la vez y confirmarían dos reuniones en la misma sala a la misma hora. Toda
+      escritura de una reserva sube la versión de su sala, así que la segunda falla y al reintentar ve el solape.
+      Se materializa en persistence.consistency.optimisticLocking.
+    since: 0.1.0
+
+  - section: '3.4'
+    scope: api
+    chosen: sin superficie M2M; todos los endpoints audience users
+    discarded: operación M2M propia; audience both
+    reason: >-
+      Lo usan personas (empleados que reservan y gestores de la oficina) desde una aplicación. Ningún otro
+      servidor consume hoy el servicio; si aparece uno, tendrá operación propia con audience services.
+    since: 0.1.0
+  - section: '3.8'
+    scope: api.pagination
+    chosen: offset, defaultSize 20, maxSize 100 (searchRooms, listRoomBookings, listMyBookings)
+    discarded: 50 / máx 200
+    reason: Los tres listados se pintan en pantalla; la agenda va acotada además a 31 días por INVALID_TIME_RANGE.
+    since: 0.1.0
+  - section: '3.12'
+    scope: api.concurrency
+    chosen: conditionalWrites required en changeBooking y updateRoom, con la versión del agregado Room
+    discarded: Booking como raíz propia (ETag por reserva); sin If-Match en changeBooking
+    reason: >-
+      El DSL versiona raíces, y Booking es hija de Room para que el no-solape sea una garantía transaccional.
+      Por eso If-Match compara la versión de la sala (ETag de GET /rooms/{roomId}) y changeBooking responde
+      con la sala sin sus reservas y su ETag nuevo. Se acepta que cualquier escritura en la misma sala, también
+      de otra reserva, invalide el ETag (412, releer y reintentar): con pocas escrituras por sala y hora, raro.
+      updateRoom lo lleva porque es la ficha que un gestor carga, edita y guarda.
+    since: 0.1.0
+
+  - section: '3.6'
+    scope: http-clients.calendar
+    chosen: >-
+      createEvent y cancelEvent con timeout 2 s, 2 intentos (300 ms fijos) en timeout/5xx/connection, clave de
+      idempotencia por firma del contenido con la calendarRevision dentro, circuit breaker 50 % / 20 llamadas /
+      30 s; fallback degradado (la reserva cambia igual, calendarSync = outdated), 4xx → rejected sin reintento,
+      franja terminada → abandoned, y barrido syncCalendarEvents cada minuto (y a mano) con el mismo protocolo
+      de escritura: confirmar el cambio, llamar fuera de la transacción y releer antes de guardar el resultado
+    discarded: fallar con 503 CALENDAR_UNAVAILABLE; mixto (confirmar falla, anular degrada); 1 s × 1; 5 s × 3
+    reason: >-
+      La reserva es la verdad y el calendario un espejo: si el proveedor cae, fallar dejaría reservas pending
+      caducando por culpa de un tercero. Degradar es honesto porque calendarSync = outdated sale en la respuesta.
+      El presupuesto acota a ~4,5 s lo que el usuario espera por el calendario. El proveedor honra Idempotency-Key,
+      así que reintentar la creación no duplica eventos; la revisión en la clave evita que un cambio A → B → A
+      reciba el evento ya anulado de A. Releer antes de guardar y marcar synced solo si la revisión no cambió
+      evita eventos huérfanos cuando la reserva cambia mientras la llamada está en vuelo. Un rechazo 4xx no se
+      reintenta para que no bloquee el barrido. El barrido corre cada minuto, 100 reservas por ciclo, sin
+      solaparse.
+    since: 0.1.0
+
+  - section: '3.7'
+    scope: persistence.consistency.transactionalBoundary
+    chosen: per-aggregate
+    discarded: per-operation
+    reason: >-
+      Ninguna operación escribe dos salas, y el barrido syncCalendarEvents procesa cada reserva en la
+      transacción de su sala: con per-operation tendría hasta 100 salas bloqueadas mientras habla con el
+      calendario, y un fallo revertiría lo ya sincronizado. Una reserva que falla en el barrido no deshace
+      las anteriores, y se reintenta en el siguiente ciclo.
+    since: 0.1.0
+  - section: '3.9b'
+    scope: persistence.audit
+    chosen: timestamps all, authorship all
+    discarded: sin autoría; declared (en la API)
+    reason: >-
+      Soporte tiene que poder responder quién hizo el último cambio de una reserva (su organizador o un
+      facility-manager exento). Ningún cliente lo lee: queda en la base, fuera del contrato. Las escrituras
+      del barrido y de la caducidad registran el centinela system.
+    since: 0.1.0
+
+decisions:
+  - id: CHK-API-CREATED-NO-READ
+    scope: api.endpoints.createBooking
+    reason: >-
+      createBooking responde 201 sin Location: su lectura (GET /rooms/{roomId}/bookings/{bookingId}) lleva
+      dos parámetros porque la reserva es hija de la sala, y el cuerpo ya trae roomId e id. Una lectura suelta
+      por bookingId existiría solo para servir la cabecera. Decidido por el diseñador.
+    since: 0.1.0
+
+  - id: OBL-PERSONAL-RETENTION-UNDECIDED
+    scope: persistence.Room.retention
+    reason: >-
+      Las reservas se conservan sin plazo. El DSL declara la retención por raíz y una sala no termina, así que
+      no se puede purgar reserva a reserva; organizerId es el id seudónimo del empleado (claim sub), nunca sale
+      en logs, trazas ni en la agenda de la sala. Una purga o anonimización por reserva queda como evolución.
+      Decidido por el diseñador.
+    since: 0.1.0
+  - id: OBL-QUERY-SORT-UNDECIDED
+    scope: use-cases.listRoomBookings.output.sortable
+    reason: >-
+      Es una agenda: su único orden con sentido es el cronológico (startsAt ascendente), así que no ofrece
+      ?sort=. Decidido por el diseñador.
+    since: 0.1.0
+
+falsePositives:
+  - id: CHK-DOMAIN-INNER-LIFECYCLE
+    match: Booking.lifecycle
+    reason: >-
+      Booking no cambia de estado por su cuenta: toda operación que la transiciona (confirm, cancel, expire)
+      entra por su sala con roomId + bookingId y se ejecuta en la transacción del agregado Room, con la versión
+      de la raíz. La máquina de estados describe a la hija, pero la dirige la raíz; sacar Booking del agregado
+      rompería la garantía de no solape que pide el encargo.
+    since: 0.1.0
+  - id: CHK-DOCS-POSTMAN-DRIFT
+    match: "afirma 207 sobre 'importRooms'"
+    reason: >-
+      importRooms es un lote per-item síncrono, y wire-contract.md § Lotes fija que responde siempre 207, también si
+      todo salió bien; así lo afirman FL-ROOM-001 y FL-ROOM-002. El detector solo admite 200/201 en un POST sin
+      successStatus y no conoce la respuesta del lote.
+    since: 0.1.0
+  - id: CHK-DOCS-OPENAPI-DRIFT
+    match: "'Booking' 'roomId'"
+    reason: >-
+      use-cases.md exige que el DTO de una entidad hija lleve siempre el id de su raíz (roomId), aunque la entidad no
+      declare relación hacia ella; los escenarios lo afirman en toda proyección de Booking. El detector solo reconoce
+      los campos y relaciones declarados en domain.
+    since: 0.1.0

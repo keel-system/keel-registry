@@ -1,0 +1,62 @@
+# Capa http-clients — integraciones HTTP salientes.
+# El calendario externo es un ESPEJO de las reservas confirmadas: la reserva es la verdad. Si el calendario no
+# responde, la reserva cambia igual y queda marcada calendarSync: outdated; syncCalendarEvents la pone al día.
+# Las llamadas se hacen FUERA de la transacción del agregado: nunca se tiene la sala bloqueada esperando al proveedor.
+# El protocolo completo (revisión, escritura del resultado, rejected) está en la cabecera de reservas de use-cases.
+# Un 4xx del proveedor (salvo 404 al anular) no se reintenta: deja la reserva rejected.
+
+clients:
+  calendar:
+    purpose: "Reflejar cada reserva confirmada como evento en el calendario corporativo externo, y anularlo cuando la reserva se anula o cambia."
+    auth:
+      type: oauth2-client-credentials
+      tokenUrl: "https://auth.calendar-provider.example/oauth2/token"
+      scopes: [calendar.events.write]
+    calls:
+      createEvent:
+        contract: >-
+          Crea un evento en el calendario del recurso de la sala, con el asunto y la franja de la reserva.
+          resourceId es el roomId y resourceName el nombre actual de la sala; el recurso de cada sala se da de alta
+          en el proveedor fuera de este servicio (un recurso desconocido es un 4xx → rejected). Lleva el bookingId
+          como referencia externa y la calendarRevision de la reserva, así que la firma del contenido es única por
+          revisión: el proveedor honra la cabecera Idempotency-Key y repetir la misma revisión devuelve el mismo
+          evento en vez de crear otro. Devuelve el id del evento, de hasta 255 caracteres: uno más largo es una
+          respuesta fuera de contrato y se trata como llamada fallida.
+        method: POST
+        path: /events
+        request:
+          body:
+            externalReference: { type: uuid, required: true }
+            revision:          { type: int, required: true }
+            resourceId:        { type: uuid, required: true }
+            resourceName:      { type: string, required: true }
+            title:             { type: string, required: true }
+            startsAt:          { type: timestamp, required: true }
+            endsAt:            { type: timestamp, required: true }
+        response:
+          fields:
+            eventId: { type: string, required: true, constraints: { maxLength: 255 } }
+        timeoutMs: 2000
+        retry: { maxAttempts: 2, backoff: fixed, initialDelayMs: 300, retryOn: [timeout, 5xx, connection] }
+        idempotency: { keyFrom: payload-hash }
+        circuitBreaker: { failureRateThreshold: 50, slidingWindowSize: 20, waitDurationMs: 30000 }
+        fallback: >-
+          Sin evento: la operación confirma o cambia la reserva igual, deja calendarEventId como esté y marca
+          calendarSync = outdated, visible al leer la reserva (confirmBooking la devuelve; changeBooking devuelve
+          la sala y se lee con getBooking). syncCalendarEvents lo reintenta. Con un 4xx, rejected y sin reintento.
+      cancelEvent:
+        contract: >-
+          Anula un evento por su id. Es idempotente por protocolo y el proveedor honra además Idempotency-Key:
+          anular uno ya anulado, o que el proveedor responde 404, cuenta como anulado.
+        method: DELETE
+        path: /events/{eventId}
+        request:
+          pathParams:
+            eventId: { type: string, required: true, constraints: { maxLength: 255 } }
+        timeoutMs: 2000
+        retry: { maxAttempts: 2, backoff: fixed, initialDelayMs: 300, retryOn: [timeout, 5xx, connection] }
+        idempotency: { keyFrom: payload-hash }
+        circuitBreaker: { failureRateThreshold: 50, slidingWindowSize: 20, waitDurationMs: 30000 }
+        fallback: >-
+          Sin anulación: la operación anula o cambia la reserva igual y marca calendarSync = outdated, visible al
+          leer la reserva. syncCalendarEvents lo reintenta. Con un 4xx distinto de 404, rejected y sin reintento.

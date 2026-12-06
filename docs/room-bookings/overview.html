@@ -1,0 +1,2247 @@
+<!doctype html>
+<!-- keel:version 0.1.0 -->
+<!--
+  Panel de servicio Keel — plantilla de forma fija.
+  NO edites el markup, el CSS ni el JS al generar: copia este archivo tal cual y sustituye
+  únicamente el marcador de datos de la constante KEEL (más abajo) por el objeto JSON derivado
+  del diseño. Contrato del objeto y token exacto a sustituir: ../overview-html-guide.md
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel del servicio</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --panel-2: #fbfcfd;
+    --border: #dfe3e8;
+    --text: #1b1f24;
+    --muted: #5c6773;
+    --accent: #2f6feb;
+    --ok-bg: #e7f5ed; --ok-fg: #17663a;
+    --off-bg: #f0f1f3; --off-fg: #6b7280;
+    --warn-bg: #fdf3e0; --warn-fg: #8a5a00;
+    --tag-bg: #eef2ff; --tag-fg: #33409e;
+    --code-bg: #f2f4f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151a; --panel: #191d24; --panel-2: #1e232b; --border: #2c333d;
+      --text: #e6e9ee; --muted: #9aa5b1; --accent: #6ea0ff;
+      --ok-bg: #17311f; --ok-fg: #7fd6a0;
+      --off-bg: #23272e; --off-fg: #8b95a1;
+      --warn-bg: #362a11; --warn-fg: #e5bf74;
+      --tag-bg: #222a44; --tag-fg: #9fb2ff;
+      --code-bg: #12161c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 80px; }
+  a { color: var(--accent); }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+
+  header.top { margin-bottom: 22px; }
+  .eyebrow { color: var(--muted); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  h1 { margin: 6px 0 8px; font-size: 30px; }
+  .lead { color: var(--muted); max-width: 72ch; margin: 0 0 12px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  h2 { font-size: 20px; margin: 34px 0 12px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+
+  .chip, .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 9px; border-radius: 999px; font-size: 12px; white-space: nowrap;
+    background: var(--off-bg); color: var(--off-fg); border: 1px solid transparent;
+  }
+  .chip.on, .badge.on { background: var(--ok-bg); color: var(--ok-fg); }
+  .chip.tag, .badge.tag { background: var(--tag-bg); color: var(--tag-fg); }
+  .chip.warn, .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+
+  .links { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+  .links a {
+    display: inline-block; padding: 7px 13px; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--panel); text-decoration: none; font-size: 14px;
+  }
+  .links a:hover { border-color: var(--accent); }
+
+  .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 15px; }
+  .card.off { opacity: .62; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .card-label { font-weight: 600; }
+  .card-headline { color: var(--text); margin: 0 0 8px; font-size: 14px; }
+  .facts { margin: 0; font-size: 13px; color: var(--muted); }
+  .facts div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
+  .facts .k { color: var(--muted); }
+  .facts .v { color: var(--text); text-align: right; }
+  .card .note { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0 14px; }
+  .toolbar input[type=search] {
+    flex: 1 1 240px; min-width: 200px; padding: 8px 11px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text); font: inherit;
+  }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs button {
+    padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text); font: inherit; cursor: pointer;
+  }
+  .tabs button[aria-selected=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+  details.item {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    margin-bottom: 8px; overflow: hidden;
+  }
+  details.item > summary {
+    list-style: none; cursor: pointer; padding: 11px 14px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  }
+  details.item > summary::-webkit-details-marker { display: none; }
+  details.item > summary::before { content: "▸"; color: var(--muted); }
+  details.item[open] > summary::before { content: "▾"; }
+  details.item[open] > summary { border-bottom: 1px solid var(--border); background: var(--panel-2); }
+  .item-name { font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .item-desc { color: var(--muted); font-size: 13px; flex: 1 1 200px; }
+  .body { padding: 12px 14px 16px; }
+  .body > section { margin-bottom: 14px; }
+  .body > section:last-child { margin-bottom: 0; }
+  .body h4 { margin: 0 0 6px; font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .body ul { margin: 0; padding-left: 20px; }
+  .body p { margin: 0 0 6px; }
+
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  td.mono, th.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13.5px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+
+  .empty { color: var(--muted); font-style: italic; }
+  .gaps { background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 12px 16px; }
+  .gaps ul { margin: 6px 0 0; }
+  footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--border); padding-top: 12px; }
+  [hidden] { display: none !important; }
+  pre.mermaid { overflow-x: auto; margin: 0 0 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">Servicio Keel</div>
+    <h1 id="svc-name">—</h1>
+    <p class="lead" id="svc-desc"></p>
+    <div class="meta" id="svc-meta"></div>
+    <nav class="links" id="links"></nav>
+  </header>
+
+  <section id="gaps-wrap" hidden>
+    <h2>Huecos del diseño</h2>
+    <div class="gaps">
+      <strong>Estos datos no se pudieron derivar del diseño:</strong>
+      <ul id="gaps"></ul>
+    </div>
+  </section>
+
+  <h2>Capacidades</h2>
+  <div class="cards" id="capabilities"></div>
+
+  <h2>Casos de uso</h2>
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Filtrar por nombre, descripción, campo, error…" aria-label="Filtrar">
+    <div class="tabs" id="tabs" role="tablist"></div>
+  </div>
+  <div id="use-cases"></div>
+
+  <section id="events-wrap" hidden>
+    <h2>Eventos</h2>
+    <div id="events"></div>
+  </section>
+
+  <section id="clients-wrap" hidden>
+    <h2>Clientes HTTP salientes</h2>
+    <div id="clients"></div>
+  </section>
+
+  <section id="domain-wrap" hidden>
+    <h2>Modelo de dominio</h2>
+    <div id="domain"></div>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Datos del servicio. `/keel-docs` sustituye el marcador de la línea siguiente por el
+// objeto derivado del diseño (contrato y token exacto: ../overview-html-guide.md).
+// ---------------------------------------------------------------------------
+const KEEL = {
+  "service": {
+    "name": "room-bookings",
+    "version": "0.1.0",
+    "description": "Gestiona las salas de reuniones de una oficina y sus reservas, sin solapes ni exceso de aforo, y refleja cada reserva confirmada como evento en un calendario externo.",
+    "domain": "workplace",
+    "generatedAt": "2026-12-06"
+  },
+  "links": [
+    {
+      "label": "OpenAPI (visor)",
+      "href": "openapi.html",
+      "description": "Contrato HTTP renderizado."
+    },
+    {
+      "label": "openapi.yaml",
+      "href": "openapi.yaml",
+      "description": "Contrato HTTP (OpenAPI 3.1)."
+    },
+    {
+      "label": "Colecciones Postman",
+      "href": "postman/",
+      "description": "Flujos de validación y tokens por rol."
+    },
+    {
+      "label": "Documento de diseño",
+      "href": "DESIGN.md",
+      "description": "Características y decisiones con su porqué."
+    },
+    {
+      "label": "Manual por actor",
+      "href": "MANUAL.md",
+      "description": "Qué puede hacer cada actor."
+    }
+  ],
+  "gaps": [],
+  "capabilities": [
+    {
+      "id": "persistence",
+      "label": "Persistencia",
+      "active": true,
+      "headline": "Modelo relacional; una transacción nunca abarca más de una sala.",
+      "facts": [
+        [
+          "Modelo",
+          "relational"
+        ],
+        [
+          "Entidades persistidas",
+          "2"
+        ],
+        [
+          "Frontera transaccional",
+          "per-aggregate"
+        ],
+        [
+          "Claves naturales",
+          "1"
+        ],
+        [
+          "Índices",
+          "4"
+        ],
+        [
+          "Bloqueo optimista",
+          "all"
+        ],
+        [
+          "Auditoría",
+          "fechas all · autoría all"
+        ]
+      ],
+      "note": "Reservas conservadas sin plazo de retención (aceptado en decisions.yaml)."
+    },
+    {
+      "id": "messaging",
+      "label": "Broker de mensajería",
+      "active": false,
+      "headline": "El servicio no declara capa de mensajería: ni publica ni consume eventos."
+    },
+    {
+      "id": "outbox",
+      "label": "Patrón outbox",
+      "active": false,
+      "headline": "Sin eventos que publicar, no hay outbox."
+    },
+    {
+      "id": "cache",
+      "label": "Caché de respuestas",
+      "active": false,
+      "headline": "Ninguna lectura se cachea: una agenda rancia enseñaría libre un hueco ocupado."
+    },
+    {
+      "id": "storage",
+      "label": "Almacenamiento de archivos",
+      "active": false,
+      "headline": "El servicio no guarda archivos."
+    },
+    {
+      "id": "httpClients",
+      "label": "Integraciones HTTP salientes",
+      "active": true,
+      "headline": "Refleja cada reserva confirmada en un calendario externo, sin depender de él.",
+      "facts": [
+        [
+          "Clientes",
+          "1"
+        ],
+        [
+          "Llamadas",
+          "2"
+        ],
+        [
+          "Con circuit breaker",
+          "2"
+        ]
+      ],
+      "note": "Si el calendario no responde, la reserva cambia igual (calendarSync = outdated) y syncCalendarEvents la pone al día."
+    },
+    {
+      "id": "dependencies",
+      "label": "Depende de",
+      "active": false,
+      "headline": "No depende de otros servidores Keel: el calendario es un tercero."
+    },
+    {
+      "id": "payments",
+      "label": "Cobros",
+      "active": false,
+      "headline": "El servicio no cobra."
+    },
+    {
+      "id": "mail",
+      "label": "Correo saliente",
+      "active": false,
+      "headline": "El servicio no manda correo."
+    },
+    {
+      "id": "security",
+      "label": "Seguridad",
+      "active": true,
+      "headline": "OIDC; un rol de gestión y propiedad de cada reserva por su organizador.",
+      "facts": [
+        [
+          "Protocolo",
+          "oidc"
+        ],
+        [
+          "M2M",
+          "no"
+        ],
+        [
+          "Roles",
+          "1"
+        ],
+        [
+          "Permisos",
+          "1"
+        ],
+        [
+          "Clientes máquina",
+          "0"
+        ],
+        [
+          "CORS",
+          "sí"
+        ]
+      ]
+    },
+    {
+      "id": "schedule",
+      "label": "Trabajos programados",
+      "active": true,
+      "headline": "Un barrido pone al día el calendario; la caducidad la despacha el cronómetro del plazo.",
+      "facts": [
+        [
+          "syncCalendarEvents",
+          "* * * * *"
+        ],
+        [
+          "expireBooking",
+          "plazo holdMinutes desde heldAt"
+        ]
+      ]
+    }
+  ],
+  "useCases": [
+    {
+      "name": "importRooms",
+      "kind": "command",
+      "description": "Da de alta varias salas de una vez y responde qué pasó con cada una.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/rooms/batch"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "callerSubject",
+            "type": "string",
+            "required": true,
+            "list": false,
+            "description": "Sujeto autenticado; lo estampa el servidor."
+          },
+          {
+            "name": "rooms",
+            "type": "RoomDraft",
+            "required": true,
+            "list": true
+          }
+        ]
+      },
+      "output": {
+        "kind": "void"
+      },
+      "rules": [
+        "Cada sala nace en estado active; los flags de equipamiento ausentes valen false.",
+        "El nombre se compara ignorando mayúsculas y acentos, contra las salas existentes (también las retiradas) y contra las anteriores del mismo lote."
+      ],
+      "errors": [
+        {
+          "code": "ROOM_NAME_TAKEN",
+          "http": 409,
+          "when": "Ya existe una sala con ese nombre (ignorando mayúsculas y acentos), o la repite un elemento anterior del lote."
+        },
+        {
+          "code": "IDEMPOTENCY_KEY_REQUIRED",
+          "http": 400,
+          "when": "La petición no trae la cabecera Idempotency-Key."
+        },
+        {
+          "code": "IDEMPOTENCY_KEY_IN_PROGRESS",
+          "http": 409,
+          "when": "Otra petición del mismo llamante con la misma Idempotency-Key se está ejecutando."
+        },
+        {
+          "code": "IDEMPOTENCY_KEY_REUSED",
+          "http": 409,
+          "when": "La Idempotency-Key ya se usó con un cuerpo distinto."
+        }
+      ],
+      "idempotency": {
+        "keySource": "client-key",
+        "ttlSeconds": 86400,
+        "partitionBy": [
+          "callerSubject"
+        ]
+      },
+      "security": {
+        "level": "admin",
+        "roles": [
+          "facility-manager"
+        ],
+        "permissions": [
+          "room:write"
+        ]
+      }
+    },
+    {
+      "name": "updateRoom",
+      "kind": "command",
+      "description": "Corrige los datos de una sala activa: nombre, descripción, ubicación, aforo, tipo o equipamiento.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "PATCH",
+        "path": "/api/v1/rooms/{roomId}"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "description",
+            "type": "text",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "location",
+            "type": "string",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "capacity",
+            "type": "int",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "kind",
+            "type": "RoomKind",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasProjector",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasWhiteboard",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasVideoConference",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasDisplay",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasPhone",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "accessible",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Room",
+        "list": false,
+        "paginated": false,
+        "exclude": [
+          "bookings"
+        ]
+      },
+      "rules": [
+        "Solo cambian los campos presentes en la petición; un campo ausente conserva su valor. description admite null para vaciarla; null en cualquier otro campo es 400 VALIDATION_ERROR.",
+        "Una petición sin ningún campo editable responde 200 con la sala tal cual, sin escribir ni cambiar su versión.",
+        "Bajar la capacity no toca las reservas existentes: la guarda de aforo se aplica al crear o cambiar una reserva, no retroactivamente.",
+        "Renombrar la sala no actualiza los eventos ya creados en el calendario: conservan el nombre con el que se crearon; los siguientes llevan el nuevo."
+      ],
+      "errors": [
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        },
+        {
+          "code": "ROOM_RETIRED",
+          "http": 409,
+          "when": "La sala está retirada."
+        },
+        {
+          "code": "ROOM_NAME_TAKEN",
+          "http": 409,
+          "when": "Otra sala ya tiene ese nombre (ignorando mayúsculas y acentos)."
+        },
+        {
+          "code": "CONCURRENT_MODIFICATION",
+          "http": 409,
+          "when": "Otra escritura sobre la misma sala confirmó entre la lectura y la escritura de esta."
+        }
+      ],
+      "security": {
+        "level": "admin",
+        "roles": [
+          "facility-manager"
+        ],
+        "permissions": [
+          "room:write"
+        ]
+      }
+    },
+    {
+      "name": "retireRoom",
+      "kind": "command",
+      "description": "Retira una sala: deja de admitir reservas y de salir en la búsqueda.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/retire"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Room",
+        "list": false,
+        "paginated": false,
+        "exclude": [
+          "bookings"
+        ]
+      },
+      "preconditions": [
+        "Ninguna reserva de la sala la ocupa (invariante de Room) con un endsAt posterior al instante de la petición."
+      ],
+      "rules": [
+        "Idempotente por estado: si la sala ya está retirada, devuelve 200 con la sala tal cual.",
+        "Una sala retirada no vuelve a active, y su nombre sigue ocupado para ROOM_NAME_TAKEN."
+      ],
+      "errors": [
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        },
+        {
+          "code": "ROOM_HAS_UPCOMING_BOOKINGS",
+          "http": 409,
+          "when": "Alguna reserva ocupa la sala y aún no ha terminado; hay que anularla antes."
+        },
+        {
+          "code": "CONCURRENT_MODIFICATION",
+          "http": 409,
+          "when": "Otra escritura sobre la misma sala confirmó entre la lectura y la escritura de esta."
+        }
+      ],
+      "security": {
+        "level": "admin",
+        "roles": [
+          "facility-manager"
+        ],
+        "permissions": [
+          "room:write"
+        ]
+      }
+    },
+    {
+      "name": "getRoom",
+      "kind": "query",
+      "description": "Recupera una sala por su id, también si está retirada.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/v1/rooms/{roomId}"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Room",
+        "list": false,
+        "paginated": false,
+        "exclude": [
+          "bookings"
+        ]
+      },
+      "errors": [
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        }
+      ],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "searchRooms",
+      "kind": "query",
+      "description": "Busca salas activas por texto, tipo, aforo mínimo y equipamiento.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/v1/rooms"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "q",
+            "type": "string",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "kinds",
+            "type": "RoomKind",
+            "required": false,
+            "list": true
+          },
+          {
+            "name": "minCapacity",
+            "type": "int",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasProjector",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasWhiteboard",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasVideoConference",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasDisplay",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "hasPhone",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "accessible",
+            "type": "boolean",
+            "required": false,
+            "list": false
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Room",
+        "list": false,
+        "paginated": true,
+        "exclude": [
+          "bookings"
+        ]
+      },
+      "rules": [
+        "Todos los filtros presentes se combinan con Y; uno ausente no restringe. Un flag de equipamiento a true exige el equipo; a false, que no lo tenga.",
+        "El texto se ordena por punto de código (como manda el DSL): «Ágora» sale detrás de «Zeta»."
+      ],
+      "errors": [],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "createBooking",
+      "kind": "command",
+      "description": "Retiene una franja de una sala para una reunión; la reserva nace pending y caduca si no se confirma a tiempo.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/bookings"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "callerSubject",
+            "type": "string",
+            "required": true,
+            "list": false,
+            "description": "Sujeto autenticado; lo estampa el servidor."
+          },
+          {
+            "name": "title",
+            "type": "string",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "attendees",
+            "type": "int",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "startsAt",
+            "type": "timestamp",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "endsAt",
+            "type": "timestamp",
+            "required": true,
+            "list": false
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Booking",
+        "list": false,
+        "paginated": false,
+        "exclude": []
+      },
+      "rules": [
+        "organizerId = callerSubject, status = pending, heldAt = instante de la petición, calendarEventId = null, calendarRevision = 0, calendarSync = synced.",
+        "El solape se comprueba contra las reservas que ocupan la sala (invariante de Room): una pending vencida o ya empezada no cuenta.",
+        "No llama al calendario: el evento se crea al confirmar."
+      ],
+      "errors": [
+        {
+          "code": "IDEMPOTENCY_KEY_REQUIRED",
+          "http": 400,
+          "when": "La petición no trae la cabecera Idempotency-Key."
+        },
+        {
+          "code": "IDEMPOTENCY_KEY_IN_PROGRESS",
+          "http": 409,
+          "when": "Otra petición del mismo llamante con la misma Idempotency-Key se está ejecutando."
+        },
+        {
+          "code": "IDEMPOTENCY_KEY_REUSED",
+          "http": 409,
+          "when": "La Idempotency-Key ya se usó con un cuerpo distinto."
+        },
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        },
+        {
+          "code": "ROOM_RETIRED",
+          "http": 409,
+          "when": "La sala está retirada."
+        },
+        {
+          "code": "INVALID_TIME_SLOT",
+          "http": 422,
+          "when": "endsAt no es posterior a startsAt."
+        },
+        {
+          "code": "BOOKING_IN_PAST",
+          "http": 422,
+          "when": "startsAt no es posterior al instante de la petición."
+        },
+        {
+          "code": "BOOKING_TOO_LONG",
+          "http": 422,
+          "when": "endsAt − startsAt supera maxBookingHours horas."
+        },
+        {
+          "code": "BOOKING_TOO_FAR_AHEAD",
+          "http": 422,
+          "when": "startsAt está más allá de maxAdvanceDays × 24 h desde el instante de la petición."
+        },
+        {
+          "code": "CAPACITY_EXCEEDED",
+          "http": 422,
+          "when": "attendees supera la capacity de la sala."
+        },
+        {
+          "code": "SLOT_UNAVAILABLE",
+          "http": 409,
+          "when": "La franja solapa con otra reserva que ocupa la sala."
+        },
+        {
+          "code": "CONCURRENT_MODIFICATION",
+          "http": 409,
+          "when": "Otra escritura sobre la misma sala confirmó entre la lectura y la escritura de esta."
+        }
+      ],
+      "idempotency": {
+        "keySource": "client-key",
+        "ttlSeconds": 86400,
+        "partitionBy": [
+          "callerSubject"
+        ]
+      },
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "confirmBooking",
+      "kind": "command",
+      "description": "El organizador confirma su reserva retenida; se crea su evento en el calendario externo.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/bookings/{bookingId}/confirm"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "bookingId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "callerSubject",
+            "type": "string",
+            "required": true,
+            "list": false,
+            "description": "Sujeto autenticado; lo estampa el servidor."
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Booking",
+        "list": false,
+        "paginated": false,
+        "exclude": []
+      },
+      "rules": [
+        "Orden: sala y reserva existen (404) → el llamante es su organizador o facility-manager (403) → si ya está confirmed, devuelve 200 con la reserva tal cual sin volver a llamar al calendario → resto de guardas.",
+        "Con la reserva pending, en plazo y sin empezar: la pasa a confirmed con calendarRevision + 1 y calendarSync = outdated, y después aplica el espejo del calendario con createEvent. La confirmación nunca falla por el calendario: sin respuesta queda outdated, con un 4xx rejected.",
+        "Responde con la reserva tal como quedó tras su última escritura; si la escritura del resultado del calendario agotó sus reintentos, con la que dejó la confirmación (outdated).",
+        "Dos confirmaciones simultáneas de la misma reserva: la que pierde recibe 409 CONCURRENT_MODIFICATION, y su reintento obtiene el 200 de la ya confirmada."
+      ],
+      "errors": [
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        },
+        {
+          "code": "BOOKING_NOT_FOUND",
+          "http": 404,
+          "when": "La sala no tiene una reserva con ese bookingId."
+        },
+        {
+          "code": "NOT_BOOKING_ORGANIZER",
+          "http": 403,
+          "when": "La reserva existe y el llamante no es su organizador ni tiene el rol facility-manager."
+        },
+        {
+          "code": "BOOKING_NOT_CONFIRMABLE",
+          "http": 409,
+          "when": "La reserva está cancelled."
+        },
+        {
+          "code": "BOOKING_EXPIRED",
+          "http": 409,
+          "when": "La reserva está expired, o sigue pending pero su plazo de confirmación ya venció."
+        },
+        {
+          "code": "BOOKING_ALREADY_STARTED",
+          "http": 409,
+          "when": "La reserva está pending en plazo y su startsAt no es posterior al instante de la petición."
+        },
+        {
+          "code": "CONCURRENT_MODIFICATION",
+          "http": 409,
+          "when": "Otra escritura sobre la misma sala confirmó entre la lectura y la escritura de la confirmación."
+        }
+      ],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "changeBooking",
+      "kind": "command",
+      "description": "El organizador cambia el asunto, los asistentes o la franja de una reserva viva.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "PATCH",
+        "path": "/api/v1/rooms/{roomId}/bookings/{bookingId}"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "bookingId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "callerSubject",
+            "type": "string",
+            "required": true,
+            "list": false,
+            "description": "Sujeto autenticado; lo estampa el servidor."
+          },
+          {
+            "name": "title",
+            "type": "string",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "attendees",
+            "type": "int",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "startsAt",
+            "type": "timestamp",
+            "required": false,
+            "list": false
+          },
+          {
+            "name": "endsAt",
+            "type": "timestamp",
+            "required": false,
+            "list": false
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Room",
+        "list": false,
+        "paginated": false,
+        "exclude": [
+          "bookings"
+        ]
+      },
+      "rules": [
+        "Responde con la sala (sin sus reservas) y el ETag de su versión tras la última escritura de la operación: la escritura condicional compara If-Match con la versión del agregado Room. La reserva cambiada, con su calendarSync, se lee con getBooking.",
+        "Solo cambian los campos presentes; un campo ausente conserva su valor; null en cualquiera es 400 VALIDATION_ERROR. Una petición sin ningún campo editable responde 200 sin escribir ni cambiar la versión.",
+        "La franja resultante (con los valores nuevos o los conservados) se revalida entera: orden, futuro, duración, antelación, aforo y solape con las demás reservas que ocupan la sala, excluida ella misma.",
+        "El estado y heldAt no cambian: una pending sigue contando su plazo desde que se retuvo.",
+        "Si la reserva está confirmed y cambian title, startsAt o endsAt: confirma el cambio con calendarRevision + 1 y calendarSync = outdated, y después aplica el espejo del calendario anulando el evento vigente (cancelEvent, si calendarEventId no es null) y creando el nuevo (createEvent). Al guardar el resultado, calendarEventId pasa al nuevo si se creó, a null si solo se anuló el viejo, y no cambia si no se anuló. Queda synced solo si las dos llamadas tuvieron éxito y la revisión no cambió. Un cambio solo de attendees no toca el calendario.",
+        "Una reserva rejected que cambia title, startsAt o endsAt vuelve a intentarse: el cambio la lleva a outdated como a cualquier otra."
+      ],
+      "errors": [
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        },
+        {
+          "code": "BOOKING_NOT_FOUND",
+          "http": 404,
+          "when": "La sala no tiene una reserva con ese bookingId."
+        },
+        {
+          "code": "NOT_BOOKING_ORGANIZER",
+          "http": 403,
+          "when": "La reserva existe y el llamante no es su organizador ni tiene el rol facility-manager."
+        },
+        {
+          "code": "ROOM_RETIRED",
+          "http": 409,
+          "when": "La sala está retirada."
+        },
+        {
+          "code": "BOOKING_EXPIRED",
+          "http": 409,
+          "when": "La reserva está expired, o sigue pending pero su plazo de confirmación ya venció."
+        },
+        {
+          "code": "BOOKING_NOT_CHANGEABLE",
+          "http": 409,
+          "when": "La reserva está cancelled."
+        },
+        {
+          "code": "BOOKING_ALREADY_STARTED",
+          "http": 409,
+          "when": "El startsAt actual de la reserva no es posterior al instante de la petición."
+        },
+        {
+          "code": "INVALID_TIME_SLOT",
+          "http": 422,
+          "when": "La franja resultante tiene endsAt no posterior a startsAt."
+        },
+        {
+          "code": "BOOKING_IN_PAST",
+          "http": 422,
+          "when": "El startsAt resultante no es posterior al instante de la petición."
+        },
+        {
+          "code": "BOOKING_TOO_LONG",
+          "http": 422,
+          "when": "La franja resultante dura más de maxBookingHours horas."
+        },
+        {
+          "code": "BOOKING_TOO_FAR_AHEAD",
+          "http": 422,
+          "when": "El startsAt resultante está más allá de maxAdvanceDays × 24 h desde el instante de la petición."
+        },
+        {
+          "code": "CAPACITY_EXCEEDED",
+          "http": 422,
+          "when": "attendees resultante supera la capacity actual de la sala."
+        },
+        {
+          "code": "SLOT_UNAVAILABLE",
+          "http": 409,
+          "when": "La franja resultante solapa con otra reserva que ocupa la sala."
+        },
+        {
+          "code": "CONCURRENT_MODIFICATION",
+          "http": 409,
+          "when": "Otra escritura sobre la misma sala confirmó entre la lectura y la escritura del cambio."
+        }
+      ],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "cancelBooking",
+      "kind": "command",
+      "description": "El organizador anula una reserva viva; si tenía evento en el calendario, se anula también.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/bookings/{bookingId}/cancel"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "bookingId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "callerSubject",
+            "type": "string",
+            "required": true,
+            "list": false,
+            "description": "Sujeto autenticado; lo estampa el servidor."
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Booking",
+        "list": false,
+        "paginated": false,
+        "exclude": []
+      },
+      "rules": [
+        "Orden: sala y reserva existen (404) → el llamante es su organizador o facility-manager (403) → si ya está cancelled, devuelve 200 con la reserva tal cual sin volver a llamar al calendario → resto de guardas.",
+        "Pasa la reserva a cancelled; si estaba confirmed, con calendarRevision + 1. Si calendarEventId es null no hay nada que anular: queda synced y no llama al calendario (también una confirmed outdated cuyo evento nunca se creó). Si no, queda outdated y después aplica el espejo del calendario con cancelEvent: con éxito (o 404 del proveedor), calendarEventId = null y synced.",
+        "La anulación nunca falla por el calendario: la sala queda libre aunque el evento siga en el calendario hasta que syncCalendarEvents lo anule."
+      ],
+      "errors": [
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        },
+        {
+          "code": "BOOKING_NOT_FOUND",
+          "http": 404,
+          "when": "La sala no tiene una reserva con ese bookingId."
+        },
+        {
+          "code": "NOT_BOOKING_ORGANIZER",
+          "http": 403,
+          "when": "La reserva existe y el llamante no es su organizador ni tiene el rol facility-manager."
+        },
+        {
+          "code": "BOOKING_EXPIRED",
+          "http": 409,
+          "when": "La reserva está expired, o sigue pending pero su plazo de confirmación ya venció."
+        },
+        {
+          "code": "BOOKING_ALREADY_STARTED",
+          "http": 409,
+          "when": "La reserva está confirmed y su startsAt no es posterior al instante de la petición."
+        },
+        {
+          "code": "CONCURRENT_MODIFICATION",
+          "http": 409,
+          "when": "Otra escritura sobre la misma sala confirmó entre la lectura y la escritura de la anulación."
+        }
+      ],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "expireBooking",
+      "kind": "command",
+      "description": "Caduca una reserva pending cuyo plazo de confirmación venció. La despacha el cronómetro del servicio, una vez por reserva.",
+      "audience": "internal",
+      "trigger": {
+        "type": "internal"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "bookingId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          }
+        ]
+      },
+      "output": {
+        "kind": "void"
+      },
+      "rules": [
+        "Idempotente por estado: si la reserva ya no está pending (se confirmó o anuló antes de que llegara el cronómetro), no hace nada.",
+        "Si choca con otra escritura de la sala (CONCURRENT_MODIFICATION), el cronómetro la vuelve a despachar en su siguiente pasada. Mientras, la reserva vencida no ocupa la sala ni se puede confirmar (lateAction).",
+        "No llama al calendario: una pending nunca tiene evento."
+      ],
+      "errors": [
+        {
+          "code": "BOOKING_NOT_FOUND",
+          "http": 404,
+          "when": "La sala no tiene una reserva con ese bookingId."
+        },
+        {
+          "code": "CONCURRENT_MODIFICATION",
+          "http": 409,
+          "when": "Otra escritura sobre la misma sala confirmó entre la lectura y la escritura de esta."
+        }
+      ],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "getBooking",
+      "kind": "query",
+      "description": "Recupera una reserva de una sala; solo la ve su organizador o un facility-manager.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/v1/rooms/{roomId}/bookings/{bookingId}"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "bookingId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "callerSubject",
+            "type": "string",
+            "required": true,
+            "list": false,
+            "description": "Sujeto autenticado; lo estampa el servidor."
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Booking",
+        "list": false,
+        "paginated": false,
+        "exclude": []
+      },
+      "errors": [
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        },
+        {
+          "code": "BOOKING_NOT_FOUND",
+          "http": 404,
+          "when": "La sala no tiene una reserva con ese bookingId."
+        },
+        {
+          "code": "NOT_BOOKING_ORGANIZER",
+          "http": 403,
+          "when": "La reserva existe y el llamante no es su organizador ni tiene el rol facility-manager."
+        }
+      ],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "listRoomBookings",
+      "kind": "query",
+      "description": "Agenda de una sala: sus reservas que tocan un rango de tiempo, para ver los huecos libres.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/v1/rooms/{roomId}/bookings"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "roomId",
+            "type": "uuid",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "from",
+            "type": "timestamp",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "to",
+            "type": "timestamp",
+            "required": true,
+            "list": false
+          },
+          {
+            "name": "statuses",
+            "type": "BookingStatus",
+            "required": false,
+            "list": true
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Booking",
+        "list": false,
+        "paginated": true,
+        "exclude": [
+          "organizerId"
+        ]
+      },
+      "rules": [
+        "La ve cualquier empleado autenticado, también un facility-manager, y muestra reservas de todos los organizadores sin organizerId (dato personal). El title sí se muestra: es el asunto de la reunión, como en cualquier calendario de oficina.",
+        "Devuelve las reservas de la sala cuya franja [startsAt, endsAt) corta el rango [from, to). Sin statuses devuelve todos los estados; para ver los huecos se pide statuses=pending,confirmed.",
+        "Funciona igual para una sala retirada: sus reservas siguen consultables."
+      ],
+      "errors": [
+        {
+          "code": "ROOM_NOT_FOUND",
+          "http": 404,
+          "when": "No existe una sala con ese roomId."
+        },
+        {
+          "code": "INVALID_TIME_RANGE",
+          "http": 422,
+          "when": "to no es posterior a from, o to − from supera 31 × 24 h."
+        }
+      ],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "listMyBookings",
+      "kind": "query",
+      "description": "Las reservas del organizador que llama, en todas las salas.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/v1/me/bookings"
+      },
+      "input": {
+        "kind": "fields",
+        "fields": [
+          {
+            "name": "callerSubject",
+            "type": "string",
+            "required": true,
+            "list": false,
+            "description": "Sujeto autenticado; lo estampa el servidor."
+          },
+          {
+            "name": "statuses",
+            "type": "BookingStatus",
+            "required": false,
+            "list": true
+          },
+          {
+            "name": "from",
+            "type": "timestamp",
+            "required": false,
+            "list": false
+          }
+        ]
+      },
+      "output": {
+        "kind": "entity",
+        "entity": "Booking",
+        "list": false,
+        "paginated": true,
+        "exclude": []
+      },
+      "rules": [
+        "Solo devuelve reservas cuyo organizerId es callerSubject, también para un facility-manager: es «mis reservas», no un listado de gestión. Sin statuses devuelve todos los estados."
+      ],
+      "errors": [],
+      "security": {
+        "level": "required"
+      }
+    },
+    {
+      "name": "syncCalendarEvents",
+      "kind": "command",
+      "description": "Pone al día en el calendario externo las reservas que quedaron con calendarSync = outdated porque el proveedor no respondió.",
+      "audience": "users",
+      "trigger": {
+        "type": "http",
+        "method": "POST",
+        "path": "/api/v1/calendar-sync"
+      },
+      "input": {
+        "kind": "void"
+      },
+      "output": {
+        "kind": "void"
+      },
+      "rules": [
+        "Corre cada minuto por reloj y, además, cuando un facility-manager lo dispara a mano (POST /calendar-sync). El disparo manual responde 204 en cuanto la ejecución arranca, sin esperar a que termine; si ya hay una en curso, responde 204 sin arrancar otra. Nunca responde 409.",
+        "Una ejecución no se solapa con otra, tampoco entre réplicas. Toma hasta 100 reservas con calendarSync = outdated, por startsAt ascendente (desempate por id), y procesa cada una por su sala, en su propia transacción.",
+        "Si el endsAt de la reserva no es posterior al instante del barrido, la marca abandoned sin llamar al calendario: el evento de una reunión pasada ya no sirve.",
+        "confirmed: si tiene calendarEventId, lo anula (cancelEvent) y guarda calendarEventId = null; después crea el evento con los datos y la revisión actuales (createEvent) y guarda su id, synced si la revisión no cambió.",
+        "cancelled: anula su calendarEventId (cancelEvent; un 404 cuenta como anulado) y guarda calendarEventId = null y synced.",
+        "Cada resultado se guarda releyendo la reserva, como en el espejo de las operaciones. Un 4xx del proveedor la deja rejected y el barrido ya no la toca. Sin respuesta, sigue outdated con lo ya aplicado guardado y se reintenta en el siguiente ciclo. Si la escritura choca con otra de la sala, la reserva se deja para el siguiente ciclo. Tras una parada del servicio recupera todo lo pendiente: el criterio es el estado, no un registro de ciclos."
+      ],
+      "errors": [
+        {
+          "code": "CONCURRENT_MODIFICATION",
+          "http": 409,
+          "when": "Otra escritura sobre la misma sala confirmó a la vez; esa reserva se deja para el siguiente ciclo. No llega nunca al llamante del disparo manual."
+        }
+      ],
+      "schedule": {
+        "cron": "* * * * *"
+      },
+      "security": {
+        "level": "admin",
+        "roles": [
+          "facility-manager"
+        ],
+        "permissions": [
+          "room:write"
+        ]
+      }
+    }
+  ],
+  "httpClients": [
+    {
+      "name": "calendar",
+      "purpose": "Reflejar cada reserva confirmada como evento en el calendario corporativo externo, y anularlo cuando la reserva se anula o cambia.",
+      "auth": "oauth2-client-credentials (scopes: calendar.events.write)",
+      "calls": [
+        {
+          "name": "createEvent",
+          "contract": "Crea un evento en el calendario del recurso de la sala, con el asunto y la franja de la reserva. resourceId es el roomId y resourceName el nombre actual de la sala; el recurso de cada sala se da de alta en el proveedor fuera de este servicio (un recurso desconocido es un 4xx → rejected). Lleva el bookingId como referencia externa y la calendarRevision de la reserva, así que la firma del contenido es única por revisión: el proveedor honra la cabecera Idempotency-Key y repetir la misma revisión devuelve el mismo evento en vez de crear otro. Devuelve el id del evento, de hasta 255 caracteres: uno más largo es una respuesta fuera de contrato y se trata como llamada fallida.",
+          "method": "POST",
+          "path": "/events",
+          "timeoutMs": 2000,
+          "retry": "2 intentos · fixed · 300 ms · reintenta en timeout, 5xx, connection",
+          "circuitBreaker": "50% de fallos / ventana 20 · espera 30000 ms",
+          "fallback": "Sin evento: la operación confirma o cambia la reserva igual, deja calendarEventId como esté y marca calendarSync = outdated, visible al leer la reserva (confirmBooking la devuelve; changeBooking devuelve la sala y se lee con getBooking). syncCalendarEvents lo reintenta. Con un 4xx, rejected y sin reintento."
+        },
+        {
+          "name": "cancelEvent",
+          "contract": "Anula un evento por su id. Es idempotente por protocolo y el proveedor honra además Idempotency-Key: anular uno ya anulado, o que el proveedor responde 404, cuenta como anulado.",
+          "method": "DELETE",
+          "path": "/events/{eventId}",
+          "timeoutMs": 2000,
+          "retry": "2 intentos · fixed · 300 ms · reintenta en timeout, 5xx, connection",
+          "circuitBreaker": "50% de fallos / ventana 20 · espera 30000 ms",
+          "fallback": "Sin anulación: la operación anula o cambia la reserva igual y marca calendarSync = outdated, visible al leer la reserva. syncCalendarEvents lo reintenta. Con un 4xx distinto de 404, rejected y sin reintento."
+        }
+      ]
+    }
+  ],
+  "domain": {
+    "diagrams": {
+      "domain": "classDiagram\n  direction LR\n  namespace RoomAggregate {\n    class Room {\n      <<raíz>>\n      id: uuid · id, generado\n      name: string · clave natural, único, requerido\n      description: text\n      location: string · requerido\n      capacity: int · requerido\n      kind: RoomKind · requerido\n      hasProjector: boolean · requerido, default false\n      hasWhiteboard: boolean · requerido, default false\n      hasVideoConference: boolean · requerido, default false\n      hasDisplay: boolean · requerido, default false\n      hasPhone: boolean · requerido, default false\n      accessible: boolean · requerido, default false\n      status: RoomStatus · requerido, default active\n    }\n    class Booking {\n      id: uuid · id, generado\n      title: string · requerido\n      organizerId: string · requerido, personal\n      attendees: int · requerido\n      startsAt: timestamp · requerido\n      endsAt: timestamp · requerido\n      status: BookingStatus · requerido, default pending\n      heldAt: timestamp · requerido\n      calendarEventId: string\n      calendarRevision: int · requerido, default 0\n      calendarSync: CalendarSync · requerido, default synced\n    }\n  }\n  class RoomKind {\n    <<enumeration>>\n    huddle\n    meeting\n    boardroom\n    training\n  }\n  class RoomStatus {\n    <<enumeration>>\n    active\n    retired\n  }\n  class CalendarSync {\n    <<enumeration>>\n    synced\n    outdated\n    rejected\n    abandoned\n  }\n  class BookingStatus {\n    <<enumeration>>\n    pending\n    confirmed\n    expired\n    cancelled\n  }\n  Room \"1\" *-- \"*\" Booking : bookings\n  note for Booking \"checks: field endsAt · op gt · than startsAt | forbids calendarEventId · when field=status in=pending,expired\"",
+      "notes": [],
+      "lifecycles": [
+        {
+          "entity": "Room",
+          "field": "status",
+          "diagram": "stateDiagram-v2\n  [*] --> active\n  active --> retired : retireRoom\n  retired --> [*]",
+          "findings": []
+        },
+        {
+          "entity": "Booking",
+          "field": "status",
+          "diagram": "stateDiagram-v2\n  [*] --> pending\n  pending --> confirmed : confirmBooking\n  pending --> expired : expireBooking, plazo holdMinutes minutes desde heldAt\n  pending --> cancelled : cancelBooking\n  confirmed --> cancelled : cancelBooking\n  expired --> [*]\n  cancelled --> [*]",
+          "findings": []
+        }
+      ]
+    },
+    "entities": [
+      {
+        "name": "Room",
+        "description": "Sala de reuniones de la oficina. Es dueña de sus reservas: toda reserva se crea, cambia y anula a través de su sala.",
+        "persisted": true,
+        "fields": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "list": false,
+            "flags": [
+              "id",
+              "generado"
+            ]
+          },
+          {
+            "name": "name",
+            "type": "string",
+            "list": false,
+            "description": "Nombre con el que se conoce la sala en la oficina.",
+            "flags": [
+              "requerido",
+              "único"
+            ]
+          },
+          {
+            "name": "description",
+            "type": "text",
+            "list": false,
+            "description": "Texto libre sobre la sala (ubicación, vistas, indicaciones de acceso).",
+            "flags": []
+          },
+          {
+            "name": "location",
+            "type": "string",
+            "list": false,
+            "description": "Dónde está la sala dentro de la oficina (planta, ala).",
+            "flags": [
+              "requerido"
+            ]
+          },
+          {
+            "name": "capacity",
+            "type": "int",
+            "list": false,
+            "description": "Número máximo de asistentes que admite la sala.",
+            "flags": [
+              "requerido"
+            ]
+          },
+          {
+            "name": "kind",
+            "type": "RoomKind",
+            "list": false,
+            "description": "Tipo de sala según su uso.",
+            "flags": [
+              "requerido"
+            ]
+          },
+          {
+            "name": "hasProjector",
+            "type": "boolean",
+            "list": false,
+            "description": "La sala tiene proyector.",
+            "flags": [
+              "requerido",
+              "default: false"
+            ]
+          },
+          {
+            "name": "hasWhiteboard",
+            "type": "boolean",
+            "list": false,
+            "description": "La sala tiene pizarra.",
+            "flags": [
+              "requerido",
+              "default: false"
+            ]
+          },
+          {
+            "name": "hasVideoConference",
+            "type": "boolean",
+            "list": false,
+            "description": "La sala tiene equipo de videoconferencia.",
+            "flags": [
+              "requerido",
+              "default: false"
+            ]
+          },
+          {
+            "name": "hasDisplay",
+            "type": "boolean",
+            "list": false,
+            "description": "La sala tiene pantalla para compartir.",
+            "flags": [
+              "requerido",
+              "default: false"
+            ]
+          },
+          {
+            "name": "hasPhone",
+            "type": "boolean",
+            "list": false,
+            "description": "La sala tiene teléfono de conferencia.",
+            "flags": [
+              "requerido",
+              "default: false"
+            ]
+          },
+          {
+            "name": "accessible",
+            "type": "boolean",
+            "list": false,
+            "description": "La sala es accesible para personas con movilidad reducida.",
+            "flags": [
+              "requerido",
+              "default: false"
+            ]
+          },
+          {
+            "name": "status",
+            "type": "RoomStatus",
+            "list": false,
+            "description": "Una sala retirada no admite reservas nuevas ni cambios; sus reservas siguen consultables.",
+            "flags": [
+              "requerido",
+              "default: active"
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "name": "bookings",
+            "entity": "Booking",
+            "cardinality": "one-to-many"
+          }
+        ],
+        "lifecycle": {
+          "field": "status",
+          "transitions": {
+            "active": [
+              "retired"
+            ],
+            "retired": []
+          }
+        },
+        "invariants": [
+          "Una reserva ocupa su sala si está confirmed, o si está pending con el plazo sin vencer (heldAt + holdMinutes posterior al instante) y su startsAt es posterior al instante. Una pending vencida o ya empezada no ocupa la sala aunque expireBooking aún no la haya caducado.",
+          "Dos reservas de la misma sala que la ocupan nunca solapan sus franjas: las franjas son intervalos semiabiertos [startsAt, endsAt), así que una que empieza justo cuando otra acaba no solapa.",
+          "Toda reserva que ocupa la sala tiene attendees menor o igual que la capacity de la sala en el momento en que se creó o cambió la reserva."
+        ]
+      },
+      {
+        "name": "Booking",
+        "description": "Reserva de una franja de una sala para una reunión. Nace retenida (pending) y caduca sola si su organizador no la confirma a tiempo.",
+        "persisted": true,
+        "fields": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "list": false,
+            "flags": [
+              "id",
+              "generado"
+            ]
+          },
+          {
+            "name": "title",
+            "type": "string",
+            "list": false,
+            "description": "Asunto de la reunión, el que aparece en el evento del calendario.",
+            "flags": [
+              "requerido"
+            ]
+          },
+          {
+            "name": "organizerId",
+            "type": "string",
+            "list": false,
+            "description": "Sujeto autenticado que creó la reserva; la toma el servidor de la identidad del llamante, nunca del cuerpo.",
+            "flags": [
+              "requerido",
+              "personal"
+            ]
+          },
+          {
+            "name": "attendees",
+            "type": "int",
+            "list": false,
+            "description": "Número de asistentes previstos.",
+            "flags": [
+              "requerido"
+            ]
+          },
+          {
+            "name": "startsAt",
+            "type": "timestamp",
+            "list": false,
+            "description": "Inicio de la franja (incluido).",
+            "flags": [
+              "requerido"
+            ]
+          },
+          {
+            "name": "endsAt",
+            "type": "timestamp",
+            "list": false,
+            "description": "Fin de la franja (excluido).",
+            "flags": [
+              "requerido"
+            ]
+          },
+          {
+            "name": "status",
+            "type": "BookingStatus",
+            "list": false,
+            "description": "Situación de la reserva; qué estados ocupan la sala lo dice la invariante de Room.",
+            "flags": [
+              "requerido",
+              "default: pending"
+            ]
+          },
+          {
+            "name": "heldAt",
+            "type": "timestamp",
+            "list": false,
+            "description": "Instante en que se retuvo la franja; lo estampa createBooking y desde él cuenta el plazo de confirmación. No cambia después.",
+            "flags": [
+              "requerido"
+            ]
+          },
+          {
+            "name": "calendarEventId",
+            "type": "string",
+            "list": false,
+            "description": "Id del último evento que el calendario creó para la reserva y que aún no se sabe anulado. Lo escriben confirmBooking, changeBooking y syncCalendarEvents al crear un evento, y vuelve a null cuando se anula; null mientras no hay evento. Puede ser de una revisión anterior mientras calendarSync es outdated.",
+            "flags": []
+          },
+          {
+            "name": "calendarRevision",
+            "type": "int",
+            "list": false,
+            "description": "Contador que escribe el servidor y ningún input admite: empieza en 0 y sube en uno con cada cambio que el calendario tiene que reflejar (la confirmación, un cambio de title, startsAt o endsAt de una confirmed, y la anulación de una confirmed). Viaja en createEvent y hace única la clave de idempotencia por revisión.",
+            "flags": [
+              "requerido",
+              "default: 0"
+            ]
+          },
+          {
+            "name": "calendarSync",
+            "type": "CalendarSync",
+            "list": false,
+            "description": "Estado del espejo en el calendario. Una pending, una expired y una cancelled sin evento que anular son synced: no hay nada que reflejar.",
+            "flags": [
+              "requerido",
+              "default: synced"
+            ]
+          }
+        ],
+        "relations": [],
+        "lifecycle": {
+          "field": "status",
+          "transitions": {
+            "pending": [
+              "confirmed",
+              "expired",
+              "cancelled"
+            ],
+            "confirmed": [
+              "cancelled"
+            ],
+            "expired": [],
+            "cancelled": []
+          }
+        }
+      }
+    ],
+    "aggregates": [
+      {
+        "name": "Room",
+        "root": "Room",
+        "entities": [
+          "Booking"
+        ],
+        "description": "La sala y sus reservas cambian juntas: la ausencia de solape y la capacidad solo se pueden garantizar mirando todas las reservas vivas de la sala en la misma transacción."
+      }
+    ],
+    "types": [
+      {
+        "name": "RoomKind",
+        "kind": "enum",
+        "detail": "huddle | meeting | boardroom | training",
+        "description": "Tipo de sala según su uso: cabina para pocas personas, sala de reuniones, sala de dirección o aula de formación."
+      },
+      {
+        "name": "RoomDraft",
+        "kind": "value object",
+        "detail": "name, description, location, capacity, kind, hasProjector, hasWhiteboard, hasVideoConference, hasDisplay, hasPhone, accessible",
+        "description": "Una sala tal como llega en el alta en lote: todo lo que la define salvo su id y su estado."
+      },
+      {
+        "name": "RoomStatus",
+        "kind": "enum",
+        "detail": "active | retired",
+        "description": "Situación operativa de la sala."
+      },
+      {
+        "name": "CalendarSync",
+        "kind": "enum",
+        "detail": "synced | outdated | rejected | abandoned",
+        "description": "Estado del espejo de la reserva en el calendario externo: lo refleja (synced, o no hay nada que reflejar); tiene un cambio pendiente que el barrido reintentará (outdated); el proveedor rechazó el cambio con un 4xx y nadie lo reintenta hasta que la reserva vuelva a cambiar (rejected); o la franja terminó con el cambio sin aplicar y ya no se intentará (abandoned)."
+      },
+      {
+        "name": "BookingStatus",
+        "kind": "enum",
+        "detail": "pending | confirmed | expired | cancelled",
+        "description": "Situación de una reserva: retenida, confirmada, caducada o anulada."
+      }
+    ]
+  },
+  "events": null
+};
+
+(function () {
+  'use strict';
+
+  if (!KEEL) {
+    document.getElementById('svc-name').textContent = 'Plantilla sin datos';
+    document.getElementById('svc-desc').textContent =
+      'Este archivo es la plantilla de /keel-docs: el placeholder KEEL_DATA no fue sustituido.';
+    return;
+  }
+
+  var AUDIENCES = [
+    { id: 'users',    label: 'Usuarios' },
+    { id: 'services', label: 'Servidores (M2M)' },
+    { id: 'both',     label: 'Ambos' },
+    { id: 'internal', label: 'Internos' }
+  ];
+  var LEVEL_LABEL = { public: 'pública', required: 'protegida', admin: 'admin', service: 'M2M' };
+
+  // -- helpers --------------------------------------------------------------
+  function el(tag, attrs, children) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'class') n.className = attrs[k];
+      else if (k === 'text') n.textContent = attrs[k];
+      else if (attrs[k] !== null && attrs[k] !== undefined) n.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) n.appendChild(c); });
+    return n;
+  }
+  function txt(tag, s, cls) { return el(tag, cls ? { class: cls, text: s } : { text: s }); }
+  function badge(label, kind) { return el('span', { class: 'badge' + (kind ? ' ' + kind : ''), text: label }); }
+  function list(arr) { return (arr && arr.length) ? arr.join(', ') : null; }
+  function has(x) { return x !== null && x !== undefined && x !== '' && !(Array.isArray(x) && !x.length); }
+  function section(title, node) { return el('section', {}, [txt('h4', title), node]); }
+  function ul(items) { return el('ul', {}, (items || []).map(function (i) { return txt('li', i); })); }
+  function kv(pairs) {
+    var d = el('dl', { class: 'kv' });
+    pairs.forEach(function (p) {
+      if (!has(p[1])) return;
+      d.appendChild(txt('dt', p[0]));
+      d.appendChild(txt('dd', String(p[1])));
+    });
+    return d.children.length ? d : null;
+  }
+  function table(headers, rows, monoCols) {
+    if (!rows || !rows.length) return null;
+    var thead = el('tr', {}, headers.map(function (h) { return txt('th', h); }));
+    var tb = el('tbody', {}, rows.map(function (r) {
+      return el('tr', {}, r.map(function (c, i) {
+        return el('td', { class: (monoCols || []).indexOf(i) >= 0 ? 'mono' : null, text: c === null || c === undefined ? '—' : String(c) });
+      }));
+    }));
+    return el('div', { class: 'scroll' }, [el('table', {}, [el('thead', {}, [thead]), tb])]);
+  }
+  function fieldsTable(fields) {
+    return table(['Campo', 'Tipo', 'Requerido', 'Descripción'], (fields || []).map(function (f) {
+      return [f.name, f.type + (f.list ? '[]' : ''), f.required ? 'sí' : 'no', f.description || '—'];
+    }), [0, 1]);
+  }
+  function payloadNode(p) {
+    if (!p) return txt('p', 'void', 'empty');
+    if (p.kind === 'void') return txt('p', 'void', 'empty');
+    if (p.kind === 'entity') {
+      var s = p.entity + (p.list ? '[] (lista)' : '') + (p.paginated ? ' — paginado' : '');
+      if (has(p.exclude)) s += ' · excluye: ' + p.exclude.join(', ');
+      return txt('p', s, 'mono');
+    }
+    return fieldsTable(p.fields) || txt('p', 'sin campos declarados', 'empty');
+  }
+
+  // -- cabecera -------------------------------------------------------------
+  var svc = KEEL.service || {};
+  document.title = svc.name ? 'Panel · ' + svc.name : 'Panel del servicio';
+  document.getElementById('svc-name').textContent = svc.name || '—';
+  document.getElementById('svc-desc').textContent = svc.description || '';
+  var meta = document.getElementById('svc-meta');
+  [['versión ' + (svc.version || '—'), 'tag'], svc.domain ? ['dominio: ' + svc.domain, null] : null,
+   svc.basedOn ? ['derivado de ' + svc.basedOn, null] : null]
+    .forEach(function (m) { if (m) meta.appendChild(badge(m[0], m[1])); });
+
+  var links = document.getElementById('links');
+  (KEEL.links || []).forEach(function (l) {
+    links.appendChild(el('a', { href: l.href, title: l.description || '', text: l.label }));
+  });
+
+  // -- huecos ---------------------------------------------------------------
+  if (has(KEEL.gaps)) {
+    document.getElementById('gaps-wrap').hidden = false;
+    var g = document.getElementById('gaps');
+    KEEL.gaps.forEach(function (s) { g.appendChild(txt('li', s)); });
+  }
+
+  // -- capacidades ----------------------------------------------------------
+  var caps = document.getElementById('capabilities');
+  (KEEL.capabilities || []).forEach(function (c) {
+    var card = el('div', { class: 'card' + (c.active ? '' : ' off') }, [
+      el('div', { class: 'card-head' }, [
+        txt('span', c.label, 'card-label'),
+        badge(c.active ? (c.state || 'sí') : 'no aplica', c.active ? 'on' : null)
+      ]),
+      c.headline ? txt('p', c.headline, 'card-headline') : null
+    ]);
+    if (has(c.facts)) {
+      var f = el('div', { class: 'facts' });
+      c.facts.forEach(function (p) {
+        f.appendChild(el('div', {}, [txt('span', p[0], 'k'), txt('span', String(p[1]), 'v')]));
+      });
+      card.appendChild(f);
+    }
+    if (c.note) card.appendChild(txt('p', c.note, 'note'));
+    caps.appendChild(card);
+  });
+
+  // -- casos de uso ---------------------------------------------------------
+  var ucs = KEEL.useCases || [];
+  var host = document.getElementById('use-cases');
+  var present = AUDIENCES.filter(function (a) {
+    return ucs.some(function (u) { return (u.audience || 'internal') === a.id; });
+  });
+  var tabs = document.getElementById('tabs');
+  var current = 'all';
+  [{ id: 'all', label: 'Todos (' + ucs.length + ')' }].concat(present.map(function (a) {
+    var n = ucs.filter(function (u) { return (u.audience || 'internal') === a.id; }).length;
+    return { id: a.id, label: a.label + ' (' + n + ')' };
+  })).forEach(function (t) {
+    var b = el('button', { type: 'button', role: 'tab', 'data-aud': t.id, text: t.label });
+    b.setAttribute('aria-selected', t.id === 'all' ? 'true' : 'false');
+    b.addEventListener('click', function () {
+      current = t.id;
+      Array.prototype.forEach.call(tabs.children, function (o) {
+        o.setAttribute('aria-selected', String(o.getAttribute('data-aud') === current));
+      });
+      applyFilter();
+    });
+    tabs.appendChild(b);
+  });
+
+  function triggerText(t) {
+    if (!t) return '—';
+    if (t.type === 'http') return (t.method || '') + ' ' + (t.path || '');
+    if (t.type === 'event') return 'evento ' + (t.event || '');
+    if (t.type === 'schedule') return 'programado · ' + (t.cron || '');
+    return 'interna';
+  }
+
+  ucs.forEach(function (u) {
+    var d = el('details', { class: 'item', 'data-aud': u.audience || 'internal' });
+    var sum = el('summary', {}, [
+      txt('span', u.name, 'item-name'),
+      badge(u.kind || 'command', 'tag'),
+      u.trigger && u.trigger.type === 'http' ? badge(triggerText(u.trigger)) : null,
+      u.trigger && u.trigger.type === 'event' ? badge('por evento') : null,
+      u.trigger && u.trigger.type === 'schedule' ? badge('programado') : null,
+      u.idempotency ? badge('idempotente', 'on') : null,
+      u.cache ? badge('cacheada', 'on') : null,
+      u.security ? badge(LEVEL_LABEL[u.security.level] || u.security.level,
+        u.security.level === 'public' ? 'warn' : 'tag') : null,
+      txt('span', u.description || '', 'item-desc')
+    ]);
+    var body = el('div', { class: 'body' });
+    if (u.description) body.appendChild(section('Qué hace', txt('p', u.description)));
+    body.appendChild(section('Disparador', txt('p', triggerText(u.trigger), 'mono')));
+    body.appendChild(section('Entrada', payloadNode(u.input)));
+    body.appendChild(section('Salida', payloadNode(u.output)));
+    if (has(u.preconditions)) body.appendChild(section('Precondiciones', ul(u.preconditions)));
+    if (has(u.rules)) body.appendChild(section('Reglas', ul(u.rules)));
+    if (has(u.errors)) {
+      body.appendChild(section('Errores', table(['Código', 'HTTP', 'Cuándo'], u.errors.map(function (e) {
+        return [e.code, e.http || '—', e.when || '—'];
+      }), [0])));
+    }
+    var pol = [];
+    if (u.idempotency) pol.push(['Idempotencia', 'keySource: ' + u.idempotency.keySource +
+      (has(u.idempotency.ttlSeconds) ? ' · TTL ' + u.idempotency.ttlSeconds + 's' : '')]);
+    if (u.cache) pol.push(['Caché', 'TTL ' + u.cache.ttlSeconds + 's' +
+      (has(u.cache.keyFields) ? ' · clave: ' + u.cache.keyFields.join(', ') : '') +
+      (has(u.cache.invalidatedBy) ? ' · invalida: ' + u.cache.invalidatedBy.join(', ') : '')]);
+    if (u.schedule) pol.push(['Programación', u.schedule.cron]);
+    if (pol.length) body.appendChild(section('Políticas', kv(pol)));
+    if (u.security) {
+      body.appendChild(section('Seguridad', kv([
+        ['Nivel', (LEVEL_LABEL[u.security.level] || u.security.level) + ' (' + u.security.level + ')'],
+        ['Roles', list(u.security.roles)],
+        ['Permisos', list(u.security.permissions)],
+        ['Scopes', list(u.security.scopes)]
+      ])));
+    }
+    if (has(u.emits)) body.appendChild(section('Eventos que emite', txt('p', u.emits.join(', '), 'mono')));
+    d.appendChild(sum);
+    d.appendChild(body);
+    d.setAttribute('data-text', (u.name + ' ' + (u.description || '') + ' ' + JSON.stringify(u)).toLowerCase());
+    host.appendChild(d);
+  });
+  if (!ucs.length) host.appendChild(txt('p', 'El diseño no declara operaciones.', 'empty'));
+
+  var q = document.getElementById('q');
+  function applyFilter() {
+    var needle = q.value.trim().toLowerCase();
+    Array.prototype.forEach.call(host.children, function (n) {
+      if (!n.getAttribute) return;
+      var okAud = current === 'all' || n.getAttribute('data-aud') === current;
+      var okTxt = !needle || (n.getAttribute('data-text') || '').indexOf(needle) >= 0;
+      n.hidden = !(okAud && okTxt);
+    });
+  }
+  q.addEventListener('input', applyFilter);
+
+  // -- eventos --------------------------------------------------------------
+  var ev = KEEL.events;
+  if (ev && (has(ev.published) || has(ev.subscriptions))) {
+    document.getElementById('events-wrap').hidden = false;
+    var eh = document.getElementById('events');
+    eh.appendChild(txt('p', 'Envoltura: ' + (ev.envelope || 'keel') +
+      ' (metadata + data)' + (ev.reliability ? ' · fiabilidad de publicación: ' + ev.reliability : ''),
+      'item-desc'));
+    if (has(ev.published)) {
+      eh.appendChild(txt('h3', 'Publicados'));
+      ev.published.forEach(function (e) {
+        var b = el('div', { class: 'body' }, [
+          e.description ? section('Descripción', txt('p', e.description)) : null,
+          section('Payload (data)', fieldsTable(e.payload) || txt('p', 'sin campos', 'empty')),
+          section('Detalles', kv([
+            ['Canal', e.channel || 'por convención del generador'],
+            ['Emitido por', list(e.emittedBy)],
+            ['Entrega', e.reliability || ev.reliability]
+          ]))
+        ]);
+        eh.appendChild(el('details', { class: 'item' }, [
+          el('summary', {}, [txt('span', e.name, 'item-name'), badge('publicado', 'on'),
+            e.channel ? badge(e.channel) : null, txt('span', e.description || '', 'item-desc')]),
+          b
+        ]));
+      });
+    }
+    if (has(ev.subscriptions)) {
+      eh.appendChild(txt('h3', 'Suscripciones'));
+      ev.subscriptions.forEach(function (s) {
+        var c = s.contract || {};
+        var b = el('div', { class: 'body' }, [
+          s.description ? section('Descripción', txt('p', s.description)) : null,
+          section('Payload esperado', fieldsTable(s.payload) || txt('p', 'sin campos', 'empty')),
+          section('Contrato de recepción', kv([
+            ['Origen', s.source],
+            ['Canal', s.channel],
+            ['Envoltura', c.envelope],
+            ['Ruta del payload', c.payloadPath],
+            ['Formato', c.format],
+            ['Discriminador', c.discriminator],
+            ['Clave de dedupe', c.messageId],
+            ['Campos desconocidos', c.unknownFields]
+          ])),
+          section('Al fallar', kv([
+            ['Reintentos', s.onFailure && s.onFailure.retry],
+            ['Dead letter', s.onFailure && (s.onFailure.deadLetter ? 'sí' : 'no')]
+          ]) || txt('p', 'sin política declarada', 'empty'))
+        ]);
+        eh.appendChild(el('details', { class: 'item' }, [
+          el('summary', {}, [txt('span', s.name, 'item-name'), badge('consumido', 'tag'),
+            s.source ? badge('de ' + s.source) : null,
+            s.triggers ? badge('→ ' + s.triggers) : null,
+            txt('span', s.description || '', 'item-desc')]),
+          b
+        ]));
+      });
+    }
+  }
+
+  // -- clientes HTTP --------------------------------------------------------
+  if (has(KEEL.httpClients)) {
+    document.getElementById('clients-wrap').hidden = false;
+    var ch = document.getElementById('clients');
+    KEEL.httpClients.forEach(function (c) {
+      var b = el('div', { class: 'body' }, [
+        c.purpose ? section('Propósito', txt('p', c.purpose)) : null,
+        section('Autenticación saliente', txt('p', c.auth || 'none', 'mono')),
+        section('Llamadas', table(
+          ['Llamada', 'Método y ruta', 'Timeout', 'Retry', 'Circuit breaker', 'Fallback'],
+          (c.calls || []).map(function (k) {
+            return [k.name, has(k.method) ? k.method + ' ' + (k.path || '') : (k.contract || '—'),
+              has(k.timeoutMs) ? k.timeoutMs + ' ms' : '—', k.retry || '—',
+              k.circuitBreaker || '—', k.fallback || '—'];
+          }), [0, 1]) || txt('p', 'sin llamadas declaradas', 'empty'))
+      ]);
+      ch.appendChild(el('details', { class: 'item' }, [
+        el('summary', {}, [txt('span', c.name, 'item-name'),
+          badge((c.calls || []).length + ' llamada(s)', 'tag'),
+          txt('span', c.purpose || '', 'item-desc')]),
+        b
+      ]));
+    });
+  }
+
+  // -- dominio --------------------------------------------------------------
+  var dom = KEEL.domain;
+  if (dom && (dom.diagrams || has(dom.entities) || has(dom.aggregates) || has(dom.types))) {
+    document.getElementById('domain-wrap').hidden = false;
+    var dh = document.getElementById('domain');
+    if (dom.diagrams && (dom.diagrams.domain || has(dom.diagrams.lifecycles))) {
+      // El texto Mermaid es la salida de `keel describe --diagram`, copiada sin tocar. Sin red se queda como texto,
+      // que también se lee; con red lo pinta Mermaid, fijado por versión como los visores (nunca `latest`).
+      var charts = [];
+      var chart = function (title, source, notes) {
+        var pre = txt('pre', source, 'mermaid');
+        charts.push(pre);
+        dh.appendChild(section(title, el('div', {}, [pre, has(notes) ? ul(notes) : null])));
+      };
+      dh.appendChild(txt('h3', 'Diagramas'));
+      if (dom.diagrams.domain) chart('Dominio', dom.diagrams.domain, dom.diagrams.notes);
+      (dom.diagrams.lifecycles || []).forEach(function (l) {
+        chart('Ciclo de vida de ' + l.entity + ' (' + l.field + ')', l.diagram, l.findings);
+      });
+      var mjs = document.createElement('script');
+      mjs.src = 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js';
+      mjs.onload = function () {
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        window.mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' });
+        window.mermaid.run({ nodes: charts });
+      };
+      document.head.appendChild(mjs);
+    }
+    if (has(dom.aggregates)) {
+      dh.appendChild(txt('h3', 'Agregados'));
+      dh.appendChild(table(['Agregado', 'Raíz', 'Entidades internas', 'Descripción'],
+        dom.aggregates.map(function (a) {
+          return [a.name, a.root, list(a.entities) || '—', a.description || '—'];
+        }), [0, 1, 2]));
+    }
+    if (has(dom.entities)) {
+      dh.appendChild(txt('h3', 'Entidades'));
+      dom.entities.forEach(function (e) {
+        var b = el('div', { class: 'body' }, [
+          e.description ? section('Descripción', txt('p', e.description)) : null,
+          section('Campos', table(['Campo', 'Tipo', 'Atributos', 'Descripción'],
+            (e.fields || []).map(function (f) {
+              return [f.name, f.type + (f.list ? '[]' : ''), list(f.flags) || '—', f.description || '—'];
+            }), [0, 1]) || txt('p', 'sin campos', 'empty')),
+          has(e.relations) ? section('Relaciones', table(['Relación', 'Entidad', 'Cardinalidad'],
+            e.relations.map(function (r) { return [r.name, r.entity, r.cardinality]; }), [0, 1])) : null,
+          e.lifecycle ? section('Ciclo de vida (' + e.lifecycle.field + ')',
+            table(['Estado', 'Transiciona a'], Object.keys(e.lifecycle.transitions || {}).map(function (k) {
+              return [k, list(e.lifecycle.transitions[k]) || 'terminal'];
+            }), [0, 1])) : null,
+          has(e.invariants) ? section('Invariantes', ul(e.invariants)) : null
+        ]);
+        dh.appendChild(el('details', { class: 'item' }, [
+          el('summary', {}, [txt('span', e.name, 'item-name'),
+            badge((e.fields || []).length + ' campo(s)', 'tag'),
+            e.persisted ? badge('persistida', 'on') : null,
+            txt('span', e.description || '', 'item-desc')]),
+          b
+        ]));
+      });
+    }
+    if (has(dom.types)) {
+      dh.appendChild(txt('h3', 'Value types'));
+      dh.appendChild(table(['Tipo', 'Forma', 'Detalle', 'Descripción'], dom.types.map(function (t) {
+        return [t.name, t.kind, t.detail || '—', t.description || '—'];
+      }), [0, 1, 2]));
+    }
+  }
+
+  document.getElementById('footer').textContent =
+    'Derivado del diseño Keel de ' + (svc.name || '—') + ' v' + (svc.version || '—') +
+    (svc.generatedAt ? ' · generado el ' + svc.generatedAt : '') +
+    ' · La fuente de verdad son los artefactos de specs/. No edites este archivo a mano: regenéralo con /keel-docs.';
+})();
+</script>
+</body>
+</html>

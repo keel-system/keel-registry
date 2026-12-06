@@ -1,0 +1,504 @@
+reviewedBy: keel-gap-sweep
+reviewedAt: 0.1.0
+
+coverage:
+  - class: 1
+    units: [Room, Booking]
+    result: findings
+  - class: 2
+    units: [importRooms, updateRoom, retireRoom, createBooking, confirmBooking, changeBooking, cancelBooking, expireBooking, syncCalendarEvents]
+    result: findings
+  - class: 3
+    units: [Room, Booking]
+    result: findings
+  - class: 4
+    units: [importRooms, updateRoom, retireRoom, createBooking, confirmBooking, changeBooking, cancelBooking, expireBooking, syncCalendarEvents]
+    result: findings
+  - class: 5
+    units: [getRoom, searchRooms, getBooking, listRoomBookings, listMyBookings]
+    result: findings
+  - class: 6
+    units: [Room, Booking]
+    result: findings
+  - class: 8
+    units: [clients.calendar]
+    result: findings
+  - class: 9
+    units: [importRooms, updateRoom, retireRoom, getRoom, searchRooms, createBooking, confirmBooking, changeBooking, cancelBooking, expireBooking, getBooking, listRoomBookings, listMyBookings, syncCalendarEvents]
+    result: findings
+  - class: 12
+    units: [service]
+    result: findings
+  - class: 13
+    units: [syncCalendarEvents]
+    result: findings
+  - class: 14
+    units: [Room, Booking]
+    result: findings
+  - class: 15
+    units: [importRooms, updateRoom, retireRoom, getRoom, searchRooms, createBooking, confirmBooking, changeBooking, cancelBooking, getBooking, listRoomBookings, listMyBookings, syncCalendarEvents]
+    result: findings
+  - class: 16
+    units: ['3.2', '3.3', '3.6', '3.7', '3.8', '3.9', '3.9b', '3.12']
+    result: findings
+  - class: 19
+    units: [Room]
+    result: findings
+
+findings:
+  # ─── 1. Alcanzabilidad del ciclo de vida ───────────────────────────────────────────
+  - class: 1
+    unit: Booking
+    what: >-
+      No dice si una reserva pending con el plazo ya vencido, que expireBooking aún no ha caducado (o cuya
+      caducidad perdió con CONCURRENT_MODIFICATION), sigue ocupando la franja para SLOT_UNAVAILABLE de
+      createBooking/changeBooking y bloqueando retireRoom con ROOM_HAS_UPCOMING_BOOKINGS.
+    severity: gap
+    state: decided
+    reason: >-
+      Una pending vencida o ya empezada no ocupa la sala aunque expireBooking no haya pasado: invariante nueva de
+      Room, y SLOT_UNAVAILABLE y ROOM_HAS_UPCOMING_BOOKINGS se definen sobre ella.
+  - class: 1
+    unit: Booking
+    what: >-
+      El plazo de confirmación (heldAt + holdMinutes, hasta 1440) no se acota por startsAt ni endsAt: una
+      pending puede seguir retenida, y confirmarse, cuando la reunión ya empezó o incluso terminó.
+    severity: gap
+    state: decided
+    reason: >-
+      confirmBooking rechaza con 409 BOOKING_ALREADY_STARTED una pending cuyo startsAt ya pasó, y esa pending deja
+      de ocupar la sala desde su inicio (invariante de Room).
+  - class: 1
+    unit: Room
+    what: >-
+      retired es terminal sin vuelta atrás y su nombre sigue contando para ROOM_NAME_TAKEN: una sala retirada
+      por error no se puede reactivar ni volver a dar de alta con el mismo nombre.
+    severity: risk
+    state: accepted
+    reason: >-
+      Retirar es deliberado y la precondición exige que la sala no tenga reservas que la ocupen; una sala retirada
+      no vuelve y su nombre sigue ocupado (dicho en las rules de retireRoom). Decidido por el diseñador.
+
+  # ─── 2. Guardas ↔ errores ──────────────────────────────────────────────────────────
+  - class: 2
+    unit: createBooking
+    what: >-
+      No hay cota de duración de la franja ni de antelación máxima: una sola reserva de hoy a dentro de diez
+      años es válida y deja la sala ocupada (y no retirable) todo ese tiempo.
+    severity: gap
+    state: decided
+    reason: >-
+      Parámetros de despliegue maxBookingHours (12) y maxAdvanceDays (180), con 422 BOOKING_TOO_LONG y
+      BOOKING_TOO_FAR_AHEAD en createBooking y changeBooking.
+  - class: 2
+    unit: confirmBooking
+    what: >-
+      Ninguna guarda impide confirmar una pending cuyo startsAt (o endsAt) ya pasó, a diferencia de
+      changeBooking/cancelBooking (BOOKING_ALREADY_STARTED); confirmarla crea un evento de calendario para una
+      reunión en curso o pasada.
+    severity: gap
+    state: decided
+    reason: >-
+      confirmBooking declara 409 BOOKING_ALREADY_STARTED para una pending en plazo cuyo startsAt no es posterior al
+      instante.
+  - class: 2
+    unit: expireBooking
+    what: >-
+      Declara CONCURRENT_MODIFICATION pero no dice qué hace el cronómetro cuando la caducidad lo recibe
+      (reintentar, cuándo, cuántas veces): «una vez por reserva» deja la pending viva indefinidamente.
+    severity: gap
+    state: decided
+    reason: >-
+      Si expireBooking choca (409), el cronómetro la vuelve a despachar en su siguiente pasada; mientras, la reserva
+      vencida no ocupa la sala ni se puede confirmar (lateAction).
+  - class: 2
+    unit: syncCalendarEvents
+    what: >-
+      CONCURRENT_MODIFICATION con http 409 no lo ve nadie: la regla deja la reserva para el siguiente ciclo y el
+      disparador manual responde 204; no está dicho si el POST manual puede responder 409 alguna vez.
+    severity: risk
+    state: decided
+    reason: >-
+      El disparo manual responde 204 al arrancar la ejecución o si ya hay una en curso, nunca 409; el
+      CONCURRENT_MODIFICATION declarado dice que no llega al llamante.
+  - class: 2
+    unit: confirmBooking
+    what: >-
+      El orden no fija si la idempotencia por estado (confirmed → 200 tal cual) va antes o después de
+      NOT_BOOKING_ORGANIZER y BOOKING_EXPIRED; lo mismo en cancelBooking con cancelled.
+    severity: risk
+    state: decided
+    reason: >-
+      Orden fijado en las rules: 404 → 403 → idempotencia por estado (200 tal cual) → resto de guardas, en
+      confirmBooking y cancelBooking.
+
+  # ─── 3. Determinación del estado ───────────────────────────────────────────────────
+  - class: 3
+    unit: Booking
+    what: >-
+      Una reserva confirmed con calendarSync = outdated y calendarEventId = null (createEvent falló en
+      confirmBooking o changeBooking) que luego se anula: cancelBooking no llama al calendario y no dice si
+      queda synced u outdated; syncCalendarEvents para cancelled solo describe el caso con calendarEventId.
+    severity: gap
+    state: decided
+    reason: >-
+      cancelBooking con calendarEventId null deja la reserva synced sin llamar al calendario (no hay evento que
+      anular), también una confirmed outdated cuyo evento nunca se creó.
+  - class: 3
+    unit: Booking
+    what: >-
+      En changeBooking (y updateRoom) solo description admite null explícito; no está dicho qué responde un null
+      en title, attendees, startsAt, endsAt (o en name, capacity, flags de Room): ¿400, o se trata como ausente?
+    severity: risk
+    state: decided
+    reason: >-
+      null en un campo de un PATCH es 400 VALIDATION_ERROR, salvo description en updateRoom, que la vacía.
+  - class: 3
+    unit: Room
+    what: >-
+      updateRoom y changeBooking sin ningún campo editable presente: no dice si es 200 sin cambios (¿sube la
+      versión de la sala?) o un error de petición vacía.
+    severity: risk
+    state: decided
+    reason: >-
+      Un PATCH sin ningún campo editable responde 200 con el recurso tal cual, sin escribir ni cambiar la versión de
+      la sala.
+
+  # ─── 4. Concurrencia y unicidad ────────────────────────────────────────────────────
+  - class: 4
+    unit: confirmBooking
+    what: >-
+      La llamada al calendario va fuera de la transacción, así que hay dos escrituras (transición y luego
+      calendarEventId/calendarSync). No dice qué pasa si entre ambas la reserva se anula o cambia: el evento
+      creado queda guardado en una reserva cancelled (evento huérfano visible en el calendario), o la segunda
+      escritura pierde con CONCURRENT_MODIFICATION y no está dicho qué responde confirmBooking ni quién anula el
+      evento ya creado.
+    severity: gap
+    state: decided
+    reason: >-
+      Protocolo del espejo con calendarRevision: la confirmación se guarda primero (outdated, revisión + 1); el
+      resultado del calendario se guarda releyendo la reserva, el id del evento siempre, y synced solo si la
+      revisión no cambió; si cambió queda outdated y el barrido anula ese evento. La escritura del resultado
+      reintenta 3 veces; agotada, la respuesta es la confirmación outdated. Caso residual aceptado: si también falla
+      esa escritura, el evento creado puede quedar huérfano.
+  - class: 4
+    unit: changeBooking
+    what: >-
+      Mismo patrón de dos escrituras: no dice qué versión de la sala (ETag) devuelve la respuesta, la de antes o
+      la de después de guardar el resultado del calendario, ni qué pasa si esa segunda escritura choca con otra.
+    severity: gap
+    state: decided
+    reason: >-
+      El ETag de la respuesta es el de la versión de la sala tras la última escritura de la operación (la del
+      resultado del calendario si la hubo); esa escritura sigue el protocolo del espejo (relee y reintenta 3 veces).
+  - class: 4
+    unit: cancelBooking
+    what: >-
+      Mismo patrón: si cancelEvent falla y la segunda escritura (calendarSync = outdated) pierde contra otra
+      escritura de la sala, la reserva queda cancelled + synced con el evento vivo en el calendario.
+    severity: gap
+    state: decided
+    reason: >-
+      La anulación se confirma primero ya outdated (si hay evento) y solo una escritura posterior la marca synced;
+      si esa escritura pierde, queda outdated y el barrido vuelve a anular (un 404 cuenta como anulado). Nunca queda
+      cancelled + synced con el evento vivo.
+  - class: 4
+    unit: syncCalendarEvents
+    what: >-
+      El barrido llama al calendario fuera de la transacción: si mientras tanto el usuario cambia o anula la
+      reserva, no dice si guarda el calendarEventId que obtuvo sobre el estado nuevo (evento con datos viejos o
+      de una reserva anulada) ni quién anula el evento creado cuando su escritura pierde.
+    severity: gap
+    state: decided
+    reason: >-
+      El barrido sigue el mismo protocolo: guarda el id del evento creado releyendo la reserva y solo marca synced
+      si la revisión no cambió; si la reserva cambió o se anuló, queda outdated y la siguiente pasada anula ese
+      evento.
+  - class: 4
+    unit: confirmBooking
+    what: >-
+      Dos confirmaciones simultáneas de la misma reserva (reintento del cliente con la primera en vuelo): la
+      perdedora recibe 409 CONCURRENT_MODIFICATION, no el 200 que promete la idempotencia por estado.
+    severity: risk
+    state: decided
+    reason: >-
+      Dos confirmaciones simultáneas: la que pierde recibe 409 CONCURRENT_MODIFICATION y su reintento obtiene el 200
+      de la ya confirmada (escrito en las rules).
+  - class: 4
+    unit: retireRoom
+    what: >-
+      Repetir retireRoom tras un timeout devuelve 409 ROOM_RETIRED aunque la retirada se hizo, al contrario que
+      confirmBooking y cancelBooking, que son idempotentes por estado.
+    severity: risk
+    state: decided
+    reason: >-
+      retireRoom es idempotente por estado: repetirla devuelve 200 con la sala ya retirada (registro estructural
+      3.2).
+
+  # ─── 5. Consultas ──────────────────────────────────────────────────────────────────
+  - class: 5
+    unit: listRoomBookings
+    what: >-
+      sort startsAt:asc no es total: las reservas cancelled/expired pueden compartir startsAt con una viva y no
+      hay desempate por id declarado (lo mismo en listMyBookings y en searchRooms al ordenar por capacity,
+      location o kind).
+    severity: gap
+    state: decided
+    reason: >-
+      El DSL añade siempre el id como último criterio de desempate en todo listado (use-cases.md § sort): el orden
+      es total en listRoomBookings, listMyBookings y searchRooms.
+  - class: 5
+    unit: listRoomBookings
+    what: >-
+      Sin statuses no dice qué estados devuelve; para una agenda «de huecos libres», incluir cancelled y expired
+      por defecto es una decisión, no un detalle (igual en listMyBookings).
+    severity: risk
+    state: decided
+    reason: >-
+      Sin statuses, la agenda y listMyBookings devuelven todos los estados; para ver huecos el cliente pide
+      statuses=pending,confirmed (escrito en las rules).
+  - class: 5
+    unit: searchRooms
+    what: >-
+      Los flags de equipamiento (hasProjector…accessible) filtran solo por prosa en rules, sin filter declarado,
+      y el orden por name/location es por punto de código mientras la unicidad ignora mayúsculas y acentos
+      («Ágora» sale tras «Zeta»).
+    severity: risk
+    state: decided
+    reason: >-
+      Los flags se llaman como los campos de Room, así que son filtros de igualdad por construcción (use-cases.md §
+      filtros); el orden de texto por punto de código es el del DSL y se dice en las rules de searchRooms.
+  - class: 5
+    unit: listRoomBookings
+    what: No dice qué responde para una sala retirada (sus reservas «siguen consultables», pero no lo afirma ninguna query).
+    severity: risk
+    state: decided
+    reason: >-
+      La agenda funciona igual para una sala retirada: sus reservas siguen consultables (rule de listRoomBookings).
+
+  # ─── 6. Fronteras del agregado ─────────────────────────────────────────────────────
+  - class: 6
+    unit: Room
+    what: >-
+      El agregado Room contiene todas las reservas de su historia, sin cota; no dice si las operaciones cargan
+      solo las vivas o el agregado entero para comprobar solape y aforo, y cada caducidad o barrido invalida el
+      ETag de la sala.
+    severity: risk
+    state: accepted
+    reason: >-
+      Una oficina tiene pocas reservas por sala y por día; el agregado acumula su historia y el generador decide
+      cómo cargar lo necesario. Que cada caducidad o barrido cambie el ETag de la sala está aceptado en 3.12.
+      Decidido por el diseñador.
+  - class: 6
+    unit: Booking
+    what: >-
+      Lo que el calendario externo guarda de la sala (resourceName) no se actualiza cuando updateRoom cambia el
+      nombre: los eventos ya creados quedan con el nombre viejo, sin estar dicho si se acepta.
+    severity: risk
+    state: accepted
+    reason: >-
+      Los eventos ya creados conservan el nombre con el que se crearon; los siguientes llevan el nuevo (rule de
+      updateRoom). Decidido por el diseñador.
+
+  # ─── 8. Fallo de dependencias externas ─────────────────────────────────────────────
+  - class: 8
+    unit: clients.calendar
+    what: >-
+      El fallback dice que calendarSync = outdated «la respuesta muestra», pero changeBooking responde con la
+      sala sin reservas: el organizador no ve si su cambio llegó al calendario.
+    severity: gap
+    state: decided
+    reason: >-
+      El fallback dice ahora que calendarSync es visible al leer la reserva: confirmBooking la devuelve;
+      changeBooking devuelve la sala y la reserva se lee con getBooking.
+  - class: 8
+    unit: clients.calendar
+    what: >-
+      La clave de idempotencia por firma del contenido de createEvent coincide si una reserva vuelve a datos
+      anteriores (cambio A→B→A): el proveedor devuelve el evento original, ya anulado, y la reserva queda
+      synced apuntando a un evento cancelado.
+    severity: gap
+    state: decided
+    reason: >-
+      createEvent lleva la calendarRevision en el cuerpo: la firma es única por revisión, así que A → B → A pide un
+      evento nuevo.
+  - class: 8
+    unit: clients.calendar
+    what: >-
+      Solo se describe la falta de respuesta (timeout, 5xx, circuito); no qué hacen confirmBooking, changeBooking
+      y el barrido cuando el proveedor responde 4xx (recurso inexistente, datos rechazados): ¿outdated y
+      reintento eterno, o otro desenlace?
+    severity: gap
+    state: decided
+    reason: >-
+      Un 4xx del proveedor (salvo 404 al anular) no se reintenta y deja la reserva rejected; el barrido no la toca y
+      un cambio posterior de la reserva la vuelve a outdated.
+  - class: 8
+    unit: clients.calendar
+    what: >-
+      No dice de dónde salen resourceId y resourceName de createEvent (¿el roomId y el name de la sala?, ¿existe
+      el recurso en el proveedor para cada sala dada de alta?).
+    severity: risk
+    state: decided
+    reason: >-
+      resourceId es el roomId y resourceName el nombre actual de la sala; el recurso de cada sala se da de alta en
+      el proveedor fuera del servicio, y uno desconocido es un 4xx → rejected (contract de createEvent).
+  - class: 8
+    unit: clients.calendar
+    what: >-
+      El barrido marca synced una reserva cuya franja ya terminó sin haber llegado nunca al calendario: synced
+      deja de significar «el calendario la refleja» y nadie puede distinguir las abandonadas.
+    severity: risk
+    state: decided
+    reason: >-
+      Nuevo valor CalendarSync abandoned para la reserva cuya franja terminó con el cambio sin aplicar; synced
+      vuelve a significar solo que el calendario la refleja o que no hay nada que reflejar.
+
+  # ─── 9. Autorización a nivel de dato ───────────────────────────────────────────────
+  - class: 9
+    unit: confirmBooking
+    what: >-
+      getBooking oculta con 404 la reserva ajena, pero confirmBooking, changeBooking y cancelBooking responden
+      403 NOT_BOOKING_ORGANIZER con el mismo bookingId: revelan que existe lo que la lectura esconde.
+    severity: gap
+    state: decided
+    reason: >-
+      getBooking pasa a readMiss: forbidden: una reserva ajena responde 403 NOT_BOOKING_ORGANIZER en la lectura y en
+      las escrituras. La agenda ya enseña su existencia e id a cualquier empleado.
+  - class: 9
+    unit: listRoomBookings
+    what: >-
+      Cualquier empleado ve el title de todas las reuniones de una sala (también las anuladas), que puede
+      contener datos de terceros; solo se excluye organizerId. Tampoco dice si un facility-manager ve el
+      organizerId en la agenda para poder actuar.
+    severity: gap
+    state: decided
+    reason: >-
+      El title es visible para cualquier empleado en la agenda por decisión del diseñador (es el asunto de la
+      reunión, como en un calendario de oficina); organizerId no se muestra a nadie, tampoco al facility-manager,
+      que lee la reserva con getBooking.
+
+  # ─── 12. Zonas grises de la equivalencia ───────────────────────────────────────────
+  - class: 12
+    unit: service
+    what: >-
+      Ausencia en las respuestas sin fijar: description y calendarEventId sin valor, ¿se omiten o salen como null?
+    severity: gap
+    state: decided
+    reason: >-
+      conventions.nulls: include en el manifiesto: un campo sin valor viaja como null.
+  - class: 12
+    unit: service
+    what: >-
+      Precisión de los timestamps sin fijar (segundos o milisegundos) en startsAt/endsAt, y «31 días» de
+      INVALID_TIME_RANGE sin decir si son 31×24 h o días de calendario en alguna zona.
+    severity: gap
+    state: decided
+    reason: >-
+      La precisión de los timestamps la fija wire-contract.md (ISO-8601 UTC con tres decimales); los 31 días de
+      INVALID_TIME_RANGE son 31 × 24 h, y maxAdvanceDays también se cuenta en múltiplos de 24 h.
+  - class: 12
+    unit: service
+    what: El texto de los mensajes de error y su idioma no está fijado como fuera o dentro del contrato.
+    severity: risk
+    state: decided
+    reason: >-
+      El cuerpo de error y su message los fija wire-contract.md: el contrato es el code; el message nombra la regla
+      y no es contrato.
+
+  # ─── 13. Ejecuciones programadas ───────────────────────────────────────────────────
+  - class: 13
+    unit: syncCalendarEvents
+    what: >-
+      Toma siempre las 100 outdated más antiguas por startsAt: si 100 fallan de forma permanente (p. ej. un 4xx),
+      las demás no se procesan nunca hasta que esas franjas terminen.
+    severity: gap
+    state: decided
+    reason: >-
+      Un rechazo permanente del proveedor (4xx) deja la reserva rejected, fuera del barrido; solo los fallos
+      transitorios quedan outdated y, si el proveedor está caído, ninguna reserva avanza de todos modos.
+  - class: 13
+    unit: syncCalendarEvents
+    what: >-
+      El POST manual responde 204 pero no dice si espera a que el ciclo termine (hasta 100 reservas × ~9 s de
+      calendario) o lo encola, ni qué responde cuando ya hay una ejecución en curso.
+    severity: gap
+    state: decided
+    reason: >-
+      El POST manual arranca la ejecución y responde 204 sin esperar a que termine; con una en curso responde 204
+      sin arrancar otra.
+
+  # ─── 14. Estado persistido ─────────────────────────────────────────────────────────
+  - class: 14
+    unit: Booking
+    what: >-
+      Ningún índice sostiene la agenda por sala: listRoomBookings, el solape y retireRoom filtran por sala +
+      franja, y los índices declarados empiezan por status, organizerId o calendarSync.
+    severity: risk
+    state: accepted
+    reason: >-
+      Booking es hija de Room: en relacional el generador indexa la clave hacia la sala en la tabla de la hija y las
+      consultas del agregado entran por ella (decisions.yaml REV-PERSIST-MISSING-INDEX).
+  - class: 14
+    unit: Room
+    what: >-
+      naturalKey [name] tiene que respetar compare ignore-case-accents de domain; no dice que la unicidad en
+      base sea sobre el nombre normalizado, y una unicidad literal deja pasar «Ágora» y «agora» en concurrencia.
+    severity: risk
+    state: decided
+    reason: >-
+      La unicidad de name la rige compare: ignore-case-accents de domain, y el DSL la aplica sobre la sombra plegada
+      (domain.md § compare); la naturalKey hereda esa comparación.
+
+  # ─── 15. Superficie HTTP ───────────────────────────────────────────────────────────
+  - class: 15
+    unit: importRooms
+    what: >-
+      Solo ROOM_NAME_TAKEN falla por elemento: un elemento que incumple una cota de RoomDraft (capacity 0,
+      nombre de 81 caracteres) no dice si tumba el lote entero con 400 o falla solo.
+    severity: risk
+    state: decided
+    reason: >-
+      El DSL fija que un elemento que incumple sus cotas falla solo él con VALIDATION_ERROR, sin tumbar el lote
+      (use-cases.md § Lotes).
+  - class: 15
+    unit: getRoom
+    what: >-
+      cors no declara qué orígenes admite, y la aplicación web lo llama desde el navegador.
+    severity: risk
+    state: decided
+    reason: >-
+      Los orígenes de CORS son despliegue y no diseño (security.md § CORS): el generador los expone como
+      configuración obligatoria fuera de local.
+
+  # ─── 16. Decisiones estructurales sin dueño ────────────────────────────────────────
+  - class: 16
+    unit: '3.2'
+    what: >-
+      El registro solo recoge la idempotencia de createBooking, importRooms, confirmBooking y cancelBooking; no
+      la de updateRoom, retireRoom, changeBooking, expireBooking ni syncCalendarEvents, que no la llevan sin que
+      conste que se preguntó.
+    severity: gap
+    state: decided
+    reason: >-
+      Registradas en decisions.yaml (3.2): retireRoom idempotente por estado; updateRoom y changeBooking protegidos
+      por If-Match; expireBooking y syncCalendarEvents idempotentes por estado.
+
+  # ─── 19. Ciclo de vida del dato ────────────────────────────────────────────────────
+  - class: 19
+    unit: Room
+    what: Las reservas (con organizerId personal) se conservan sin plazo de retención.
+    severity: gap
+    state: accepted
+    reason: >-
+      Aceptado en decisions.yaml (OBL-PERSONAL-RETENTION-UNDECIDED, since 0.1.0): la retención es por raíz y una
+      sala no termina; organizerId es el sub seudónimo y una purga por reserva queda como evolución.
+  - class: 19
+    unit: Room
+    what: >-
+      Booking.title no está marcado personal aunque es texto libre que suele nombrar personas («Entrevista con
+      …») y viaja a todos los empleados y al calendario externo.
+    severity: risk
+    state: accepted
+    reason: >-
+      Aceptado en decisions.yaml (REV-PERSONAL-CLASSIFICATION): el asunto se trata como dato no personal.

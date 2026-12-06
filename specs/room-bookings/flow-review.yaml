@@ -1,0 +1,91 @@
+reviewedAt: 0.1.0
+scenariosSha256: f8e78684835eb10b6d7a089d3f86e5196ca691de4961f0a45e12843dd25685ee
+passes: 3
+conventionsSha256: e2999edc678d235e6bad97e798b9fcbd297a23f83a81baa03831455e96cf0f65
+flows:
+  - { id: FL-ROOM-001, sha256: add6f135dc3e1a8eb1489078f277cb4c2b7282e6301a943217e4abfbdc2eec6b }
+  - { id: FL-ROOM-002, sha256: 43822ccb8c14e1ace1690c2fc6e0573976f65320320be781adc311df54b3b15f }
+  - { id: FL-ROOM-010, sha256: b3ee5db68c4ea64de162341ab2760343a19a56e62afe949800d796a3518a14bd }
+  - { id: FL-ROOM-020, sha256: 5c89cbb772a0c49bd29d2cf38e8396003254d64fcd32246281bb3a6a79da447c }
+  - { id: FL-ROOM-030, sha256: 757d4eac3dc5a7dea17cd0f52c37e697704b1931b04f88ebf6b0f1100e66fbc5 }
+  - { id: FL-BKG-001, sha256: 629c4c0f6c9c2631e2944240669b64b45085a24d09218d90bb6bdfeb76d7ab6c }
+  - { id: FL-BKG-002, sha256: de4829482b044e214f0b0a487dcc78b05e38e1d774654c52bb51c3065c017dec }
+  - { id: FL-BKG-010, sha256: 6c4e8ee0b588ab7133d6579172d996188015de9768f281ed542ad2401de0eed9 }
+  - { id: FL-BKG-020, sha256: f542963430c82eb696af3e662aaf2696b6ca2651c13172107161e5f70d669f5b }
+  - { id: FL-BKG-030, sha256: 30e59c4b7148d05fa691bb119cb20e8bb9e20f6f85a4cecf73eb311bda7ea53a }
+  - { id: FL-BKG-031, sha256: 40d3e545b6dbb0e58dda90d6e699238b0990896bbf412a4c85ad2ead1efd34d5 }
+  - { id: FL-BKG-040, sha256: 1b7676fb455115e76d354e23942b40b14a08f5147e8b1e50abd8a1d805f66c70 }
+  - { id: FL-BKG-050, sha256: e78d84896bd5183d4a6b764e2090397ff6ed25909af578b369524fd1e8fc7b5d }
+  - { id: FL-BKG-060, sha256: 3ceb2d1204216979d8066b1e469c730326c74b7f69e385a0d1139d745c3bb3fc }
+  - { id: FL-BKG-070, sha256: 74ee3e71419eb569ab52ee9ade84dccc6ed460d76bab10f5b661f56e661cf748 }
+  - { id: FL-CAL-001, sha256: ff48ad2b77ad42a42237b158689b05c5ab59179a116a7c1d9d61068f0a29ffe4 }
+  - { id: FL-CAL-002, sha256: 92720276fd98dc48642d38813d0b18713927a07433d966d8efaf8bb1a691eeb6 }
+  - { id: FL-CAL-003, sha256: 3790ce8bb8d142ddc903eb48ab488459e669559d67211ffacadaf145cb5d3a05 }
+  - { id: FL-CAL-004, sha256: f4557007e3c842a3c4071fb4ccbf699fd10dcb54f2a5176b00868e6457759be3 }
+  - { id: FL-CAL-005, sha256: 65f552d06d4a1ec95f6fe6c448da2798b54b5268862bcf8ad81e5fddcf856bcc }
+  - { id: FL-CAL-006, sha256: 546fbcfbbc5833f9b0a46359d1376375c87087512f138596e952a1bf6edb1c52 }
+  - { id: FL-CAL-010, sha256: 833b68ae2e858fdd7a147f377e23d0ec2201b01bce6d32cc3493707b3e2d1ec1 }
+  - { id: FL-CON-001, sha256: 73718ba55f7dcc1d84b38be6c6adb97db55f192022f0f977fae3db42b91fec1c }
+  - { id: FL-CON-002, sha256: 93526753ef9dc81267824062e744ff0050fae5bc279b0393055adb0ca993847d }
+  - { id: FL-SEC-001, sha256: 2a6737ae26e29225fbb3bd44be0cfb91c88bd0be24d731d174e6838ccecf2c69 }
+findings:
+  - flow: FL-CAL-001
+    step: "Then 2"
+    kind: unfixed-given
+    artifact: http-clients.calendar.calls.createEvent.circuitBreaker
+    evidence: >-
+      El Then 2 afirma que el calendario ha recibido «al menos dos» createEvent para b1: el intento y su reintento.
+      El reintento solo llega al calendario si el circuit breaker de createEvent sigue cerrado tras el primer 503, y
+      eso no lo fija nada. El diseño declara failureRateThreshold 50 y slidingWindowSize 20, sin un mínimo de llamadas
+      antes de evaluar la tasa (docs/dsl/http-clients.md tampoco lo define): una implementación que evalúa la tasa
+      desde la primera llamada abre el circuito con ese 503 (100 % de fallos) y el reintento se corta sin salir. Además,
+      el estado del circuito es del proceso y dura entre flujos: si antes corrieron FL-CAL-004 («503 a todo»),
+      FL-CAL-003 (timeouts) o FL-CAL-010, la ventana puede llegar con la mitad de fallos o el circuito abierto, y
+      entonces el calendario recibe una petición o ninguna. Ni el Given ni las convenciones dicen en qué estado está el
+      circuito al empezar el flujo. Lo mismo pesa sobre todo flujo que cuenta peticiones recibidas tras fallos previos
+      (FL-CAL-005 recibe su ev-1 solo si el circuito está cerrado).
+    proposal: >-
+      Fijar en las convenciones que cada flujo del calendario empieza con el circuito cerrado y la ventana vacía
+      (instancia nueva o reinicio del arnés), y en el diseño cuántas llamadas observa el circuito antes de abrir
+      (p. ej. «evalúa la tasa con la ventana llena»); o rebajar el Then 2 a «al menos una createEvent con revision 1,
+      y todas las recibidas con el mismo cuerpo y la misma Idempotency-Key». Lo primero cambia las convenciones (la
+      siguiente pasada sería completa, ya sin presupuesto en esta versión).
+    resolution: scenario
+    sealAfter: 12e1b286b0b90b8c14bcec29481f764e9db3b278cf1be042a64ae767d6ed8195
+
+  - flow: FL-CAL-005
+    step: "Then 2 y 3"
+    kind: unfixed-given
+    artifact: use-cases.syncCalendarEvents.schedule
+    evidence: >-
+      El Then 2 enumera exactamente, y en orden, las cuatro peticiones que siguen a la createEvent de la confirmación,
+      y el Given programa el calendario con una secuencia posicional (ev-1, ev-2, ev-3 «en este orden»). Pero cada
+      changeBooking (y la confirmación del Given) deja b1 outdated en una transacción y solo después llama al
+      calendario; syncCalendarEvents corre por reloj cada minuto sobre toda reserva outdated. Si un barrido por reloj
+      toma b1 en esa ventana, envía su propio DELETE y su propia createEvent con la misma revisión: el registro tiene
+      peticiones de más, y como el proveedor de prueba responde por posición, la duplicada consume ev-2 o ev-3 y los
+      eventId que afirman el Then 2 y el Then 4 dejan de casar. Es la misma carrera con el barrido por reloj que se
+      resolvió en FL-CAL-001 y FL-CAL-010 con «al menos» y plazos; aquí el Then sigue siendo exacto. La ventana es
+      estrecha (dos idas y vueltas a un proveedor local), pero nada en el diseño ni en el escenario la cierra.
+    proposal: >-
+      Afirmar el Then 2 sobre las peticiones distintas por Idempotency-Key (o «al menos estas, en este orden, y
+      ninguna con otra revisión»), y que el proveedor de prueba responda por Idempotency-Key (misma clave, mismo
+      eventId) en vez de por posición; o declarar en las convenciones que el arnés corre con el barrido por reloj
+      desactivado salvo en los flujos que lo necesitan (cambia las convenciones). Si se juzga despreciable, aceptarlo
+      con esa razón.
+    resolution: scenario
+    sealAfter: 4f72d2753aa08ad1011a4f7560b1e27f7d64e1d3fb100f18438f9f24508d3181
+
+  - flow: FL-CAL-005
+    step: "Then 5"
+    kind: response-shape
+    artifact: use-cases.changeBooking.output
+    evidence: >-
+      El Then 5 dice «200, calendarRevision sigue en 3» tras el cambio de attendees. changeBooking devuelve la sala
+      (output: { entity: Room, exclude: [bookings] }), que no trae calendarRevision; la propia regla de changeBooking
+      dice que la reserva cambiada se lee con getBooking. El Then 4 sí nombra getBooking; el 5 no dice dónde se lee, y
+      leído junto al «200» parece afirmarlo en la respuesta.
+    proposal: >-
+      Escribir «200; getBooking devuelve calendarRevision: 3 (y calendarEventId "ev-3", synced), y el calendario no recibe ninguna petición».
+    resolution: scenario
+    sealAfter: 4f72d2753aa08ad1011a4f7560b1e27f7d64e1d3fb100f18438f9f24508d3181

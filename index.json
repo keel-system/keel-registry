@@ -335,6 +335,111 @@
       ]
     },
     {
+      "slug": "room-bookings",
+      "family": "workplace",
+      "variant": "room-bookings",
+      "service": {
+        "name": "room-bookings",
+        "version": "0.1.0",
+        "dsl": "2.33",
+        "domain": "workplace",
+        "basedOn": null,
+        "description": "Gestiona las salas de reuniones de una oficina y sus reservas, sin solapes ni exceso de aforo, y refleja cada reserva confirmada como evento en un calendario externo."
+      },
+      "metadata": {
+        "family": "workplace",
+        "variant": "room-bookings",
+        "summary": "Reservas de salas de reuniones de una oficina. La sala es la raíz del agregado y dueña de sus reservas, así que el no-solape de franjas y el aforo se garantizan en una sola transacción con bloqueo optimista. La reserva nace retenida y caduca sola por un plazo de despliegue si su organizador no la confirma. Cada reserva confirmada se refleja como evento en un calendario externo con timeout, reintento idempotente y circuit breaker; si el proveedor cae, la reserva cambia igual, queda marcada como desincronizada y un barrido la pone al día. Búsqueda de salas por texto, tipo (in), aforo y equipamiento con orden elegible, alta de salas en lote con resultado por elemento y cambio de reserva con If-Match.\n",
+        "maturity": "draft",
+        "tags": [
+          "workplace",
+          "booking",
+          "rooms",
+          "calendar",
+          "http-client",
+          "resilience",
+          "circuit-breaker",
+          "fallback",
+          "lifecycle",
+          "deadlines",
+          "aggregates",
+          "optimistic-locking",
+          "conditional-writes",
+          "batch",
+          "idempotency",
+          "search",
+          "pagination",
+          "ownership",
+          "cors"
+        ],
+        "author": "keel",
+        "license": "Apache-2.0"
+      },
+      "layers": [
+        "domain",
+        "use-cases",
+        "api",
+        "security",
+        "http-clients",
+        "persistence"
+      ],
+      "counts": {
+        "entities": 2,
+        "types": 5,
+        "aggregates": 1,
+        "operations": 14,
+        "commands": 9,
+        "queries": 5,
+        "endpoints": 13,
+        "roles": 1,
+        "serviceClients": 0,
+        "httpClients": 1,
+        "persistedEntities": 2
+      },
+      "status": {
+        "ok": true,
+        "pending": 0,
+        "errors": 0
+      },
+      "derivatives": {
+        "fresh": 7,
+        "stale": 0,
+        "unstamped": 0,
+        "missing": 0,
+        "orphan": 0,
+        "notApplicable": 3
+      },
+      "docs": {
+        "design": "docs/room-bookings/DESIGN.md",
+        "overview": "docs/room-bookings/overview.html",
+        "openapiViewer": "docs/room-bookings/openapi.html",
+        "asyncapiViewer": null,
+        "integration": null
+      },
+      "files": [
+        "specs/room-bookings/service.keel.yaml",
+        "specs/room-bookings/domain.keel.yaml",
+        "specs/room-bookings/use-cases.keel.yaml",
+        "specs/room-bookings/api.keel.yaml",
+        "specs/room-bookings/security.keel.yaml",
+        "specs/room-bookings/http-clients.keel.yaml",
+        "specs/room-bookings/persistence.keel.yaml",
+        "specs/room-bookings/design.yaml",
+        "specs/room-bookings/decisions.yaml",
+        "specs/room-bookings/review.yaml",
+        "specs/room-bookings/flow-review.yaml",
+        "specs/room-bookings/gaps.yaml",
+        "specs/room-bookings/validation-scenarios.md",
+        "docs/room-bookings/DESIGN.md",
+        "docs/room-bookings/MANUAL.md",
+        "docs/room-bookings/openapi.yaml",
+        "docs/room-bookings/openapi.html",
+        "docs/room-bookings/postman/room-bookings-collection.json",
+        "docs/room-bookings/overview.html",
+        "docs/room-bookings/postman/auth-collection.json"
+      ]
+    },
+    {
       "slug": "user-profile",
       "family": "user-profile",
       "variant": null,
@@ -465,6 +570,12 @@
       "name": "user-profile",
       "designs": [
         "user-profile"
+      ]
+    },
+    {
+      "name": "workplace",
+      "designs": [
+        "room-bookings"
       ]
     }
   ]

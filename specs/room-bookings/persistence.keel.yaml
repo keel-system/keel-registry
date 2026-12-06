@@ -1,0 +1,24 @@
+# Capa persistence — integración con la base de datos.
+# Agnóstico del motor: se declara el modelo de almacenamiento, no la tecnología.
+
+default:
+  model: relational
+
+entities:
+  Room:
+    naturalKey: [name]
+    naturalKeyError: ROOM_NAME_TAKEN
+    indexes: [[status, name]]            # searchRooms: solo active, orden por nombre
+  Booking:
+    indexes:
+      - [status, startsAt]               # solape y agenda de una sala (reservas vivas por franja)
+      - [organizerId, startsAt]          # listMyBookings
+      - [calendarSync, startsAt]         # syncCalendarEvents: outdated por startsAt ascendente
+
+audit:
+  timestamps: all                        # solo para operar la base; no sale en ningún contrato
+  authorship: all                        # quién hizo el último cambio; el barrido deja el centinela 'system'
+
+consistency:
+  transactionalBoundary: per-aggregate   # una transacción nunca abarca más de una sala
+  optimisticLocking: all                 # Room es la única raíz: toda escritura de una reserva sube su versión

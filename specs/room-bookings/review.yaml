@@ -1,0 +1,87 @@
+reviewedBy: keel-design-review
+reviewedAt: 0.1.0
+findings:
+  - id: REV-DOMAIN-VAGUE-INVARIANT
+    scope: domain.entities.Room.invariants
+    verdict: fixed
+    note: >-
+      Corregido por decisión del diseñador: una invariante nueva de Room define qué reservas ocupan la sala
+      (confirmed, o pending en plazo y con startsAt futuro). Una pending vencida o ya empezada no ocupa la sala
+      aunque expireBooking no haya pasado; SLOT_UNAVAILABLE y ROOM_HAS_UPCOMING_BOOKINGS se reescribieron sobre esa
+      definición.
+  - id: REV-DOMAIN-DEADLINE-SINCE
+    verdict: ok
+    note: >-
+      Booking.lifecycle.deadlines.pending cuenta desde heldAt. Lo estampa createBooking («heldAt = instante de la
+      petición»), la reserva nace pending y no hay arista de vuelta a pending; changeBooking declara que heldAt no
+      cambia. El reloj empieza donde lo pide el negocio.
+  - id: REV-DOMAIN-INVARIANT-IS-TRANSITION
+    verdict: ok
+    note: >-
+      Las dos invariantes de Room hablan de solape y aforo, no de estados. Lo que la prosa dice de estados (sala
+      retirada sin reservas nuevas ni cambios; pending que caduca) está en Room.lifecycle, Booking.lifecycle y su
+      deadline, y en ROOM_RETIRED.
+  - id: REV-DOMAIN-INVARIANT-PROSE
+    scope: domain.entities.Booking
+    verdict: fixed
+    note: >-
+      Corregido: Booking declara el check { forbids: calendarEventId, when: { field: status, in: [pending, expired]
+      } }.
+  - id: REV-DOMAIN-BOUND-SERVER-WRITTEN
+    scope: domain.entities.Booking.fields.calendarEventId
+    verdict: fixed
+    note: >-
+      Corregido: createEvent.response.eventId declara maxLength 255, la misma cota que la entidad; el contract dice
+      que un id más largo es una respuesta fuera de contrato y se trata como llamada fallida (la reserva queda
+      outdated), nunca como 422.
+  - id: REV-DOMAIN-PROMISED-STATE
+    scope: domain.types.CalendarSync
+    verdict: fixed
+    note: >-
+      Corregido: CalendarSync gana abandoned (franja terminada con el cambio sin aplicar) y rejected (4xx del
+      proveedor). synced vuelve a significar solo que el calendario refleja la reserva, o que no hay nada que
+      reflejar.
+  - id: REV-PERSONAL-CLASSIFICATION
+    scope: domain.entities.Booking.fields.title
+    verdict: accepted
+    note: >-
+      Aceptado por el diseñador: el
+      asunto se trata como dato no personal. Es lo que muestra cualquier calendario de oficina en la agenda de la
+      sala y lo que viaja al calendario externo; marcarlo personal lo sacaría de los logs sin cambiar quién lo ve.
+  - id: REV-USECASES-INTERNAL-REPEAT
+    verdict: ok
+    note: >-
+      Commands HTTP sin idempotency: updateRoom y changeBooking fijan valores (no suman) y además exigen If-Match;
+      retireRoom, confirmBooking y cancelBooking pasan por una transición irrepetible (las dos últimas son
+      idempotentes por estado, recogido en decisions.yaml); syncCalendarEvents trabaja según el estado y no se
+      solapa. Ninguno acumula un efecto dentro del proceso. Las llamadas al calendario las cubre
+      CHK-USECASES-REPEATABLE-ESCAPES, no esta pregunta. Nota menor: un reintento de retireRoom después de un
+      timeout recibe 409 ROOM_RETIRED aunque la retirada se hizo; no repite ningún efecto.
+  - id: REV-USECASES-GUARD-ORDER
+    verdict: ok
+    note: >-
+      Ninguna rule fija en qué orden se comprueban los rechazos (createBooking, confirmBooking, changeBooking,
+      cancelBooking solo listan errores y su when). No hay ningún orden declarado que pueda ser imposible de
+      implementar. La precedencia que falta, si importa, es cosa del análisis de huecos.
+  - id: REV-BATCH-ITEM-ERRORS
+    scope: use-cases.importRooms.batch
+    verdict: ok
+    note: >-
+      importRooms (per-item) declara ROOM_NAME_TAKEN, que solo depende del elemento, y está en itemErrors. Los
+      demás errores (IDEMPOTENCY_KEY_REQUIRED, IN_PROGRESS, REUSED) son de la petición entera y tienen que
+      detenerla antes del primer elemento.
+  - id: REV-SEC-RESOURCE-SCOPE
+    verdict: ok
+    note: >-
+      El servicio gestiona una sola oficina (service.description), así que facility-manager es global a propósito:
+      «gestiona las salas de la oficina y puede actuar sobre cualquier reserva». El único alcance por recurso que
+      menciona la prosa (una reserva la confirma, cambia, anula o ve su organizador) está declarado en
+      security.ownership.Booking con owner organizerId, readMiss not-found y exemptRoles facility-manager.
+      listMyBookings filtra por callerSubject. La prosa no habla de ningún alcance más (por planta, por equipo…).
+  - id: REV-PERSIST-MISSING-INDEX
+    scope: persistence.entities.Booking.indexes
+    verdict: accepted
+    note: >-
+      Aceptado por el diseñador: Booking es hija de Room y no tiene
+      relación hacia ella. En relacional, el generador pone la clave hacia la sala en la tabla de la hija y las
+      consultas del agregado entran por ella; nombrarla exigiría una relación inversa que el agregado no necesita.

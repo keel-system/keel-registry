@@ -1,0 +1,43 @@
+# Capa security — autenticación y autorización.
+# Cualquier empleado autenticado busca salas, ve su agenda y reserva; las salas las gestiona facility-manager.
+# Una reserva la confirma, cambia o anula su organizador (o un facility-manager).
+
+authentication:
+  protocol: oidc
+  tokenLocation: header
+  callerIdentity:
+    field: callerSubject
+    from: { source: claim, name: sub }
+
+roles:
+  facility-manager: { description: "Gestiona las salas de la oficina y puede actuar sobre cualquier reserva." }
+
+permissions:
+  room:write: { description: "Dar de alta, corregir y retirar salas." }
+
+roleGrants:
+  facility-manager: [room:write]
+
+access:
+  default: { level: required }
+  rules:
+    importRooms: { level: admin, roles: [facility-manager], permissions: [room:write] }
+    updateRoom:  { level: admin, roles: [facility-manager], permissions: [room:write] }
+    retireRoom:  { level: admin, roles: [facility-manager], permissions: [room:write] }
+    syncCalendarEvents: { level: admin, roles: [facility-manager], permissions: [room:write] }
+
+ownership:
+  Booking:
+    owner: organizerId
+    error: NOT_BOOKING_ORGANIZER
+    operations: [confirmBooking, changeBooking, cancelBooking]
+    reads: [getBooking]
+    readMiss: forbidden
+    exemptRoles: [facility-manager]
+
+cors:
+  description: "Consumido desde el navegador por la aplicación web de reservas."
+  allowCredentials: false
+  allowedHeaders: [Authorization, Content-Type, Idempotency-Key, If-Match]
+  exposedHeaders: [ETag]
+  maxAgeSeconds: 3600

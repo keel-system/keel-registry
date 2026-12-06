@@ -1,0 +1,36 @@
+# Metadatos de publicación en el registry. No forma parte del DSL: describe cómo se distribuye y
+# se descubre el diseño, no lo que el servicio hace.
+
+family: workplace
+variant: room-bookings
+summary: >
+  Reservas de salas de reuniones de una oficina. La sala es la raíz del agregado y dueña de sus reservas,
+  así que el no-solape de franjas y el aforo se garantizan en una sola transacción con bloqueo optimista.
+  La reserva nace retenida y caduca sola por un plazo de despliegue si su organizador no la confirma.
+  Cada reserva confirmada se refleja como evento en un calendario externo con timeout, reintento idempotente
+  y circuit breaker; si el proveedor cae, la reserva cambia igual, queda marcada como desincronizada y un
+  barrido la pone al día. Búsqueda de salas por texto, tipo (in), aforo y equipamiento con orden elegible,
+  alta de salas en lote con resultado por elemento y cambio de reserva con If-Match.
+maturity: draft
+tags:
+  - workplace
+  - booking
+  - rooms
+  - calendar
+  - http-client
+  - resilience
+  - circuit-breaker
+  - fallback
+  - lifecycle
+  - deadlines
+  - aggregates
+  - optimistic-locking
+  - conditional-writes
+  - batch
+  - idempotency
+  - search
+  - pagination
+  - ownership
+  - cors
+author: keel
+license: Apache-2.0
