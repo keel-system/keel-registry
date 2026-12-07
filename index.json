@@ -122,7 +122,7 @@
       "variant": null,
       "service": {
         "name": "notifications",
-        "version": "0.4.0",
+        "version": "0.4.1",
         "dsl": "2.33",
         "domain": null,
         "basedOn": null,
@@ -340,7 +340,7 @@
       "variant": "room-bookings",
       "service": {
         "name": "room-bookings",
-        "version": "0.3.0",
+        "version": "0.3.1",
         "dsl": "2.33",
         "domain": "workplace",
         "basedOn": null,

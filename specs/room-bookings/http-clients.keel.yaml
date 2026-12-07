@@ -51,6 +51,7 @@ clients:
           anular uno ya anulado, o que el proveedor responde 404, cuenta como anulado.
         method: DELETE
         path: /events/{eventId}
+        appliedOn: [404]
         request:
           pathParams:
             eventId: { type: string, required: true, constraints: { maxLength: 255 } }

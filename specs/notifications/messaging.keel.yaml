@@ -51,6 +51,8 @@ subscriptions:
     identity:
       field: requestedBy
       from: { location: field, name: metadata.source }
+      # El emisor se nombra como su serviceClient: resuelve solo uno con el scope de requestNotification.
+      resolvesTo: serviceClient
       trustedPublishers: >-
         Nadie publica anónimamente en notificationRequests: el broker autentica a los emisores, lo
         que acota el riesgo a sistemas propios. Sobre eso se acepta que cada emisor ponga su propio
@@ -72,4 +74,6 @@ subscriptions:
     triggers: requestNotification
     onFailure:
       retry: { maxAttempts: 3, backoff: exponential, initialDelayMs: 1000, maxDelayMs: 30000 }
+      # La plantilla o el remitente que no existen no van a aparecer: el 404 es un rechazo permanente, no la carrera de orden.
+      retryNotFound: false
       deadLetter: true

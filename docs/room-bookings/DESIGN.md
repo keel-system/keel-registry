@@ -1,6 +1,6 @@
 # room-bookings — Documento de diseño
 
-> specs/room-bookings v0.3.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/room-bookings v0.3.1. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -175,6 +175,8 @@ Todas las operaciones son para usuarios (`audience: users`); no hay superficie s
   `cancelEvent` (`DELETE /events/{eventId}`). Timeout 2 s, 2 intentos con 300 ms fijos en timeout/5xx/conexión,
   circuit breaker 50 % sobre 20 llamadas y 30 s abierto, `Idempotency-Key` por firma del contenido. El cuerpo lleva
   `calendarRevision`, así que la clave es única por revisión y estable en los reintentos.
+  Un `404` de `cancelEvent` cuenta como anulado (`appliedOn: [404]`, desde 0.3.1): anular un evento que ya no existe
+  es haberlo anulado, y la reserva sale del barrido en vez de quedar `rejected`.
   - **Protocolo del espejo**: la operación confirma su cambio (revisión + 1, `outdated`), llama al calendario fuera de
     la transacción y relee la reserva para guardar el resultado. El id del evento se guarda siempre, y `synced` solo
     si la revisión no cambió entretanto. Un 4xx deja la reserva `rejected` (sin reintento hasta que cambie); sin

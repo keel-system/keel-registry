@@ -1,6 +1,6 @@
 # Manual de uso por actor de room-bookings
 
-> specs/room-bookings v0.3.0. Generado con `keel describe room-bookings --manual`: no se edita, se cambia el diseño y se vuelve a generar.
+> specs/room-bookings v0.3.1. Generado con `keel describe room-bookings --manual`: no se edita, se cambia el diseño y se vuelve a generar.
 
 ## Actores
 

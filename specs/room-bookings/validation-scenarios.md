@@ -1,7 +1,7 @@
 # room-bookings — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/room-bookings v0.3.0. Contrato de validación para la fase de generación.
+> specs/room-bookings v0.3.1. Contrato de validación para la fase de generación.
 
 ## Convenciones de determinación
 

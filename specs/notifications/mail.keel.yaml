@@ -24,3 +24,5 @@ replyTo:
 templating:
   source: data
   declaredVariables: true
+  # La gramática de las rules de publishTemplateVersion y sendQueuedMessage: solo el marcador {{nombre}}, una pasada, sin bloques.
+  syntax: markers

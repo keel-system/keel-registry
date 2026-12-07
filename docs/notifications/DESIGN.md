@@ -1,6 +1,6 @@
 # notifications — Documento de diseño
 
-> specs/notifications v0.4.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/notifications v0.4.1. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -375,7 +375,13 @@ por agregado.
 **Política de fallo de la suscripción** (§3.5): 3 reintentos exponenciales y deadLetter; la
 identidad no resuelta va directa a deadLetter. Una petición perdida es un correo que nadie sabe que
 faltó; la idempotencia hace segura la reinyección. *Descartado*: solo retry, o descartar en
-silencio.
+silencio. Un `404` de `requestNotification` (la plantilla o el remitente que no existen) es un rechazo
+permanente, no la carrera de orden: va a la deadLetter sin gastar reintentos (`retryNotFound: false`,
+desde 0.4.1). El nombre en `metadata.source` se resuelve contra los `serviceClients` con el scope
+`notification:send` (`resolvesTo: serviceClient`, desde 0.4.1): la lista la deriva build, no se copia.
+
+**La gramática de las plantillas es la cerrada de marcadores** (`mail.templating.syntax: markers`, desde 0.4.1): solo el
+marcador de un nombre, en una sola pasada y sin bloques; build genera el motor en vez de usar Handlebars, que lee otra.
 
 **Suplantación aceptada por escrito.** Por eventos, la identidad es política de desarrollo:
 cualquier sistema que el broker deje publicar puede escribir el nombre de otro, pedir correos en

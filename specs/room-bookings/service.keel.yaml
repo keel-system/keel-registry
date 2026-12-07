@@ -5,7 +5,7 @@ keel: "2.33"
 
 service:
   name: room-bookings
-  version: 0.3.0
+  version: 0.3.1
   # keel validate trata cualquier description que empiece por "TODO" como placeholder pendiente.
   description: "Gestiona las salas de reuniones de una oficina y sus reservas, sin solapes ni exceso de aforo, y refleja cada reserva confirmada como evento en un calendario externo."
   domain: workplace
