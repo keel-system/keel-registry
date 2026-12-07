@@ -20,7 +20,8 @@ clients:
           en el proveedor fuera de este servicio (un recurso desconocido es un 4xx → rejected). Lleva el bookingId
           como referencia externa y la calendarRevision de la reserva, así que la firma del contenido es única por
           revisión: el proveedor honra la cabecera Idempotency-Key y repetir la misma revisión devuelve el mismo
-          evento en vez de crear otro. Devuelve el id del evento, de hasta 255 caracteres: uno más largo es una
+          evento en vez de crear otro. Se supone que el proveedor recuerda cada clave al menos 24 h: la recuperación
+          del evento en duda depende de ello. Devuelve el id del evento, de hasta 255 caracteres: uno más largo es una
           respuesta fuera de contrato y se trata como llamada fallida.
         method: POST
         path: /events

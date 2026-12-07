@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: room-bookings
-  version: 0.1.1
+  version: 0.3.0
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -1330,9 +1330,24 @@ paths:
 
         - Si la reserva está confirmed y cambian title, startsAt o endsAt: confirma el cambio con calendarRevision + 1 y calendarSync
         = outdated, y después aplica el espejo del calendario anulando el evento vigente (cancelEvent, si calendarEventId
-        no es null) y creando el nuevo (createEvent). Al guardar el resultado, calendarEventId pasa al nuevo si se creó, a
-        null si solo se anuló el viejo, y no cambia si no se anuló. Queda synced solo si las dos llamadas tuvieron éxito y
-        la revisión no cambió. Un cambio solo de attendees no toca el calendario.
+        no es null) y, solo si esa anulación tuvo éxito (o el proveedor respondió 404) o no había evento que anular, creando
+        el nuevo (createEvent). Como en syncCalendarEvents, la anulación se guarda antes de crear: en cuanto cancelEvent sale
+        bien, se relee la reserva y se guarda calendarEventId = null (sigue outdated), y solo después, y solo si al releer
+        calendarRevision sigue siendo la que escribió el cambio, se llama a createEvent con los datos de ese cambio; si la
+        revisión se movió (otra operación la anuló o la cambió), no se crea el evento y la reserva queda outdated para el
+        barrido o la siguiente operación; así, si la creación queda sin respuesta o su resultado no llega a guardarse, la
+        reserva queda outdated sin id —el evento en duda— y lo recupera quien la toque después. Si guardar la anulación agota
+        sus reintentos, no se crea el nuevo. Al guardar el resultado de la creación, calendarEventId pasa al nuevo. Si la
+        anulación no salió, no se crea el nuevo y la reserva queda outdated (rejected con un 4xx) con el id del viejo, para
+        que syncCalendarEvents termine el trabajo. Queda synced solo si las dos llamadas tuvieron éxito y la revisión no cambió.
+        Un cambio solo de attendees no toca el calendario.
+
+        - Evento en duda: si la reserva es confirmed outdated sin calendarEventId y el cambio toca title, startsAt o endsAt,
+        su último createEvent pudo crear el evento sin que llegara la respuesta. Pasadas todas las guardas y antes de escribir,
+        la operación repite ese createEvent con los datos y la revisión actuales —la clave por contenido devuelve el evento
+        si se creó, o lo crea— y el cambio guarda en calendarEventId el id que devuelva, así que el espejo lo anula como evento
+        vigente. Esa llamada no escribe nada por sí misma (la escritura condicional sigue comparando If-Match con la versión
+        que leyó el llamante); si no responde o da un 4xx, el cambio sigue igual sin id que anular.
 
         - Una reserva rejected que cambia title, startsAt o endsAt vuelve a intentarse: el cambio la lleva a outdated como
         a cualquier otra.'
@@ -1764,13 +1779,18 @@ paths:
       description: '- Orden: sala y reserva existen (404) → el llamante es su organizador o facility-manager (403) → si ya
         está cancelled, devuelve 200 con la reserva tal cual sin volver a llamar al calendario → resto de guardas.
 
-        - Pasa la reserva a cancelled; si estaba confirmed, con calendarRevision + 1. Si calendarEventId es null no hay nada
-        que anular: queda synced y no llama al calendario (también una confirmed outdated cuyo evento nunca se creó). Si no,
-        queda outdated y después aplica el espejo del calendario con cancelEvent: con éxito (o 404 del proveedor), calendarEventId
-        = null y synced.
+        - Pasa la reserva a cancelled; si estaba confirmed, con calendarRevision + 1. Si calendarEventId no es null, queda
+        outdated y después aplica el espejo del calendario con cancelEvent: con éxito (o 404 del proveedor), calendarEventId
+        = null y synced. Si es null y la reserva no estaba outdated (una pending, o una confirmed rejected o abandoned), no
+        hay nada que anular: queda synced y no llama al calendario. Si es null y estaba outdated, su último createEvent pudo
+        crear el evento sin que llegara la respuesta: queda outdated sin llamar al calendario, y syncCalendarEvents lo recupera
+        y lo anula.
 
         - La anulación nunca falla por el calendario: la sala queda libre aunque el evento siga en el calendario hasta que
-        syncCalendarEvents lo anule.'
+        syncCalendarEvents lo anule.
+
+        - Responde con la reserva tal como quedó tras su última escritura; si la escritura del resultado del calendario agotó
+        sus reintentos, con la que dejó la anulación (outdated).'
       parameters:
       - name: roomId
         in: path
@@ -2034,16 +2054,27 @@ paths:
         responde 204 sin arrancar otra. Nunca responde 409.
 
         - Una ejecución no se solapa con otra, tampoco entre réplicas. Toma hasta 100 reservas con calendarSync = outdated,
-        por startsAt ascendente (desempate por id), y procesa cada una por su sala, en su propia transacción.
+        por startsAt ascendente (desempate por id), y procesa cada una por su sala, en su propia transacción: antes de llamar
+        al calendario la relee y la salta si ya no está outdated (otra operación la puso al día entre la toma del lote y su
+        turno).
 
         - Si el endsAt de la reserva no es posterior al instante del barrido, la marca abandoned sin llamar al calendario:
         el evento de una reunión pasada ya no sirve.
 
-        - confirmed: si tiene calendarEventId, lo anula (cancelEvent) y guarda calendarEventId = null; después crea el evento
-        con los datos y la revisión actuales (createEvent) y guarda su id, synced si la revisión no cambió.
+        - confirmed: decide con lo que leyó antes de llamar al calendario. Si tiene calendarEventId, lo anula (cancelEvent)
+        y guarda calendarEventId = null; después, solo si al guardar ese null la reserva sigue confirmed y en la misma calendarRevision,
+        crea el evento. Si no tenía evento, lo crea directamente, sin guardar nada antes. En los dos casos lo crea con los
+        datos y la revisión leídos (createEvent) y guarda su id, synced si la revisión no cambió. Si la reserva se anuló o
+        cambió de revisión entretanto, no crea el evento y la deja para el siguiente ciclo.
 
-        - cancelled: anula su calendarEventId (cancelEvent; un 404 cuenta como anulado) y guarda calendarEventId = null y
-        synced.
+        - cancelled con calendarEventId: lo anula (cancelEvent; un 404 cuenta como anulado) y guarda calendarEventId = null
+        y synced.
+
+        - cancelled sin calendarEventId (se anuló una confirmed outdated cuyo evento pudo crearse sin respuesta): primero
+        recupera el evento repitiendo createEvent con los datos de la reserva y la revisión anterior a la anulación (calendarRevision
+        − 1), que es la misma petición que quedó en duda —la clave por contenido devuelve el evento si se creó, o lo crea—,
+        guarda su id y después lo anula como arriba. Si el proveedor responde 4xx a esa recuperación, no se creó ningún evento:
+        guarda synced.
 
         - Cada resultado se guarda releyendo la reserva, como en el espejo de las operaciones. Un 4xx del proveedor la deja
         rejected y el barrido ya no la toca. Sin respuesta, sigue outdated con lo ya aplicado guardado y se reintenta en el
@@ -2200,8 +2231,8 @@ components:
       - abandoned
       description: 'Estado del espejo de la reserva en el calendario externo: lo refleja (synced, o no hay nada que reflejar);
         tiene un cambio pendiente que el barrido reintentará (outdated); el proveedor rechazó el cambio con un 4xx y nadie
-        lo reintenta hasta que la reserva vuelva a cambiar (rejected); o la franja terminó con el cambio sin aplicar y ya
-        no se intentará (abandoned).'
+        lo reintenta hasta que cambien su title, startsAt o endsAt (rejected); o la franja terminó con el cambio sin aplicar
+        y ya no se intentará (abandoned).'
     BookingStatus:
       type: string
       enum:
@@ -2345,9 +2376,11 @@ components:
           - string
           - 'null'
           maxLength: 255
-          description: Id del último evento que el calendario creó para la reserva y que aún no se sabe anulado. Lo escriben
-            confirmBooking, changeBooking y syncCalendarEvents al crear un evento, y vuelve a null cuando se anula; null mientras
-            no hay evento. Puede ser de una revisión anterior mientras calendarSync es outdated.
+          description: 'Id del último evento que el calendario creó para la reserva y que aún no se sabe anulado. Lo escriben
+            confirmBooking, changeBooking y syncCalendarEvents al crear un evento, y vuelve a null cuando se anula. Null mientras
+            no se conoce ningún evento vivo: con calendarSync outdated puede existir uno creado cuya respuesta no llegó (el
+            evento en duda), que se recupera repitiendo la misma createEvent. Puede ser de una revisión anterior mientras
+            calendarSync es outdated.'
         calendarRevision:
           type: integer
           format: int32
@@ -2417,9 +2450,11 @@ components:
           - string
           - 'null'
           maxLength: 255
-          description: Id del último evento que el calendario creó para la reserva y que aún no se sabe anulado. Lo escriben
-            confirmBooking, changeBooking y syncCalendarEvents al crear un evento, y vuelve a null cuando se anula; null mientras
-            no hay evento. Puede ser de una revisión anterior mientras calendarSync es outdated.
+          description: 'Id del último evento que el calendario creó para la reserva y que aún no se sabe anulado. Lo escriben
+            confirmBooking, changeBooking y syncCalendarEvents al crear un evento, y vuelve a null cuando se anula. Null mientras
+            no se conoce ningún evento vivo: con calendarSync outdated puede existir uno creado cuya respuesta no llegó (el
+            evento en duda), que se recupera repitiendo la misma createEvent. Puede ser de una revisión anterior mientras
+            calendarSync es outdated.'
         calendarRevision:
           type: integer
           format: int32

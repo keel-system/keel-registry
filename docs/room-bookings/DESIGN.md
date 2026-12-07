@@ -1,6 +1,6 @@
 # room-bookings — Documento de diseño
 
-> specs/room-bookings v0.1.1. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/room-bookings v0.3.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -150,16 +150,27 @@ Todas las operaciones son para usuarios (`audience: users`); no hay superficie s
 | `searchRooms` | `GET /rooms` | Busca salas activas por texto (`q` sobre nombre, descripción y ubicación), `kinds` (in), aforo mínimo y flags | Paginada 20/100; `?sort=` por name, capacity, location, kind |
 | `createBooking` | `POST /rooms/{roomId}/bookings` | Retiene una franja: nace `pending` | `Idempotency-Key` obligatoria, 24 h, por llamante |
 | `confirmBooking` | `POST …/bookings/{bookingId}/confirm` | Confirma y crea el evento en el calendario | Idempotente por estado |
-| `changeBooking` | `PATCH …/bookings/{bookingId}` | Cambia asunto, asistentes o franja; responde la sala con su ETag nuevo | `If-Match` obligatorio (ETag de la sala) |
-| `cancelBooking` | `POST …/bookings/{bookingId}/cancel` | Anula y anula su evento | Idempotente por estado |
+| `changeBooking` | `PATCH …/bookings/{bookingId}` | Cambia asunto, asistentes o franja; en una `confirmed`, anula el evento viejo y crea el nuevo; responde la sala con su ETag nuevo | `If-Match` obligatorio (ETag de la sala) |
+| `cancelBooking` | `POST …/bookings/{bookingId}/cancel` | Anula y anula su evento; responde la reserva tras su última escritura | Idempotente por estado |
 | `expireBooking` | `internal`, plazo de Booking | Caduca una pending vencida | Idempotente por estado |
 | `getBooking` | `GET …/bookings/{bookingId}` | Lee una reserva (organizador o facility-manager) | Acotada por propietario, ajena → `403` |
 | `listRoomBookings` | `GET /rooms/{roomId}/bookings` | Agenda de la sala en un rango ≤ 31 días, sin `organizerId` | Paginada, por `startsAt` |
 | `listMyBookings` | `GET /me/bookings` | Las reservas del que llama, en todas las salas | Paginada; `?sort=` por startsAt, title |
-| `syncCalendarEvents` | cada minuto + `POST /calendar-sync` (facility-manager) | Pone al día en el calendario lo `outdated` | 100 por ciclo, sin solaparse; idempotente por estado |
+| `syncCalendarEvents` | cada minuto + `POST /calendar-sync` (facility-manager) | Pone al día en el calendario lo `outdated`, recuperando los eventos en duda | 100 por ciclo, sin solaparse; relee cada reserva y salta la que ya no está `outdated`; idempotente por estado |
 
 ## 5. Fronteras e integraciones
 
+- **Dependencias** (capa `dependencies`, desde 0.2.0): un solo proveedor, el **calendario corporativo externo**, sin
+  `INTEGRATION.md` publicado y por tanto sin versión de contrato fijada. No se le lee ningún dato para decidir (no hay
+  `needs`): se le **encarga trabajo**, con dos activaciones síncronas (`awaits: outcome`).
+  - `createCalendarEvent` — la disparan `confirmBooking`, `changeBooking` y `syncCalendarEvents`, por
+    `calendar.createEvent`. Si falla, **degrada**: la reserva se confirma o cambia igual y queda `outdated`, o
+    `rejected` con un 4xx.
+  - `cancelCalendarEvent` — la disparan `changeBooking`, `cancelBooking` y `syncCalendarEvents`, por
+    `calendar.cancelEvent`. Si falla, degrada igual: la sala queda libre aunque el evento siga vivo hasta que el
+    barrido lo anule.
+  - Sin `compensations` ni `reconciledBy`: deshacer un evento es la otra activación, y el estado de espera
+    (`outdated`) ya lo recoge el barrido cada minuto.
 - **Calendario externo** (`http-clients.calendar`, OAuth2 client credentials): `createEvent` (`POST /events`) y
   `cancelEvent` (`DELETE /events/{eventId}`). Timeout 2 s, 2 intentos con 300 ms fijos en timeout/5xx/conexión,
   circuit breaker 50 % sobre 20 llamadas y 30 s abierto, `Idempotency-Key` por firma del contenido. El cuerpo lleva
@@ -168,6 +179,12 @@ Todas las operaciones son para usuarios (`audience: users`); no hay superficie s
     la transacción y relee la reserva para guardar el resultado. El id del evento se guarda siempre, y `synced` solo
     si la revisión no cambió entretanto. Un 4xx deja la reserva `rejected` (sin reintento hasta que cambie); sin
     respuesta queda `outdated` y la recoge el barrido; una franja ya terminada se marca `abandoned`.
+  - **Evento en duda** (desde 0.2.0): `createEvent` puede crear el evento sin que llegue la respuesta, y la reserva
+    queda `outdated` sin `calendarEventId`. Se recupera repitiendo exactamente la misma petición, porque la clave por
+    contenido devuelve el evento si existe. `changeBooking` la repite antes de escribir; `cancelBooking` deja la
+    reserva `outdated`; el barrido la repite con `calendarRevision − 1` y anula lo que devuelve. `changeBooking` y el
+    barrido guardan la anulación del evento viejo antes de crear el nuevo, y lo crean solo si la revisión no se movió
+    entretanto. Se supone que el proveedor recuerda cada clave al menos 24 h.
 - **Persistencia**: relacional; una transacción nunca abarca más de una sala (`per-aggregate`); bloqueo optimista en
   Room (toda escritura de una reserva sube la versión de la sala); auditoría de fechas y autor fuera del contrato; sin
   borrados; reservas conservadas sin plazo.
@@ -217,6 +234,23 @@ Todas las operaciones son para usuarios (`audience: users`); no hay superficie s
 - **Disparador manual del barrido**: hace verificable el barrido en el pipeline y sirve para forzar la puesta al día
   tras una caída larga del proveedor.
 - **201 sin `Location` en `createBooking`**: su lectura lleva dos parámetros; el cuerpo trae `roomId` e `id`.
+- **El calendario como dependencia declarada** (capa `dependencies`, 0.2.0). El vínculo con el calendario vivía solo
+  en la prosa de las reglas, y lo que dice la prosa no llega al código generado. Se declara como dos activaciones (se le
+  pide trabajo, no se le lee nada) con `onFailure: degrade`, coherente con §3.6. Los nombres de los campos de
+  `createEvent` (`externalReference`, `resourceName`, `revision`) los fija el proveedor: su origen está aceptado por
+  escrito en vez de renombrarlos.
+- **Sin compensación ni barrido de reconciliación** (§3.11). Descartado: `reconciledBy` con un campo
+  `calendarOutdatedSince` y un umbral propio; y aceptar el evento huérfano como residual. Los encargos son síncronos,
+  así que el único silencio posible es el **evento en duda**, que se recupera repitiendo la misma petición. Por eso
+  `changeBooking` recupera antes de cambiar los datos, la recuperación de una anulación usa `calendarRevision − 1`
+  (anular no cambia ni el asunto ni la franja) y la anulación del evento viejo se guarda antes de crear el nuevo. El
+  estado de espera ya existe (`outdated`) y el barrido lo recoge cada minuto sin umbral.
+- **El evento nuevo solo se crea si el viejo se anuló.** Descartado: crear igualmente y pisar el id. Si se pisara, el
+  evento viejo quedaría vivo y nadie podría anularlo. Mientras la anulación falle, la reserva queda `outdated` con el
+  id viejo y el barrido termina el trabajo.
+- **Un 4xx al anular el evento de una cancelled se limpia a mano.** Descartado: un filtro por `calendarSync` en la
+  API para localizar las `rejected`. Ese 4xx es un fallo de configuración del proveedor (recurso o credencial), y se ve
+  en la monitorización de las llamadas salientes.
 
 ## 7. Ficha de reutilización
 
@@ -248,7 +282,14 @@ Todas las operaciones son para usuarios (`audience: users`); no hay superficie s
 - Volumen: decenas o pocos cientos de salas y pocas escrituras por sala y hora. Por eso son aceptables el ETag por
   sala y un agregado sin tope de reservas históricas.
 - El calendario es un espejo, no la fuente de verdad. El recurso de cada sala se da de alta en el proveedor fuera del
-  servicio. Riesgo residual aceptado: un evento huérfano si falla la escritura final tras 3 reintentos.
+  servicio. El proveedor honra `Idempotency-Key` y recuerda cada clave al menos 24 h (supuesto del contrato, desde
+  0.2.0).
+- Riesgos residuales aceptados, todos con limpieza manual en el calendario:
+  - un evento huérfano si falla la escritura final tras 3 reintentos;
+  - si `changeBooking` no consigue recuperar un evento en duda (dos fallos seguidos del proveedor en un mismo ciclo
+    del barrido), o si se renombra la sala dentro de esa ventana, el evento original queda huérfano;
+  - una caída del proveedor de más de 24 h puede duplicar un evento en duda;
+  - un 4xx distinto de 404 al anular el evento de una reserva anulada deja ese evento vivo.
 - Fuera de alcance a propósito: reservas recurrentes, lista de espera, aprobación por un gestor, avisos por correo,
   publicación de eventos y purga de reservas antiguas (conservación sin plazo aceptada).
 
@@ -262,9 +303,10 @@ sobre lo que cambia. Lo esperado para la mayoría de oficinas es **adoptarlo** y
 
 ## Cobertura de comportamiento
 
-`specs/room-bookings/validation-scenarios.md` cubre las 14 operaciones y todos sus códigos de error con 25 flujos:
+`specs/room-bookings/validation-scenarios.md` cubre las 14 operaciones y todos sus códigos de error con 28 flujos:
 salas (`FL-ROOM-*`), reservas (`FL-BKG-*`), espejo del calendario (`FL-CAL-*`, con clúster de dos réplicas),
-concurrencia (`FL-CON-*`) y seguridad con CORS (`FL-SEC-001`). Los flujos están careados contra el diseño
+concurrencia (`FL-CON-*`) y seguridad con CORS (`FL-SEC-001`). FL-CAL-007, 008 y 009 cubren la recuperación del
+evento en duda y que no se cree el evento nuevo mientras el viejo siga vivo. Los flujos están careados contra el diseño
 (`flow-review.yaml`). Sin escenario, por declaración: el circuit breaker abierto (se verifica en el código generado).
 
 El manual por actor está en [MANUAL.md](MANUAL.md).

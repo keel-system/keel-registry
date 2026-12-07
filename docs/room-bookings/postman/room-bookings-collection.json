@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "room-bookings",
-    "description": "Flujos de validación de room-bookings v0.1.1 (validation-scenarios.md). Importa y ejecuta antes auth-collection.json. Los pasos que exigen el arnés (calendario de prueba, ageForDeadline, esperas, concurrencia) lo dicen en su descripción.",
+    "description": "Flujos de validación de room-bookings v0.3.0 (validation-scenarios.md). Importa y ejecuta antes auth-collection.json. Los pasos que exigen el arnés (calendario de prueba, ageForDeadline, esperas, concurrencia) lo dicen en su descripción.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -1241,7 +1241,7 @@
                 "value": "Bearer {{token_user}}"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/rooms?page=5"
+            "url": "{{baseUrl}}/api/v1/rooms?size=2&page=5"
           },
           "event": [
             {
@@ -4180,7 +4180,7 @@
                 "value": "Bearer {{token_user-other}}"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings?from={{D_00}}&to={{D1_00}}&page=9"
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings?from={{D_00}}&to={{D1_00}}&size=1&page=9"
           },
           "event": [
             {
@@ -5817,6 +5817,695 @@
       ]
     },
     {
+      "name": "FL-CAL-007 — el evento en duda se recupera al anular",
+      "item": [
+        {
+          "name": "FL-CAL-007 · A — Alta de salas en lote (207)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_facility-manager}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runId}}-c007"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/batch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rooms\": [\n    {\n      \"name\": \"Norte\",\n      \"location\": \"Planta 1\",\n      \"capacity\": 8,\n      \"kind\": \"meeting\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 207', () => pm.response.to.have.status(207));",
+                  "pm.collectionVariables.set('r1', pm.response.json().items[0].result && pm.response.json().items[0].result.roomId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-007 · B — Reservar (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runId}}-k-b1"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Plan\",\n  \"attendees\": 4,\n  \"startsAt\": \"{{D_10}}\",\n  \"endsAt\": \"{{D_11}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('b1', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-007 · C — Confirmar (el calendario crea sin responder) (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}/confirm",
+            "description": "El calendario de prueba se programa desde el arnés (ver el Given del flujo en validation-scenarios.md)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-007 · D — Anular (queda outdated, sin llamar al calendario) (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}/cancel",
+            "description": "El calendario de prueba se programa desde el arnés (ver el Given del flujo en validation-scenarios.md)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-007 · E — La sala ya está libre (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user-other}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runId}}-k-luis"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Luis\",\n  \"attendees\": 4,\n  \"startsAt\": \"{{D_10}}\",\n  \"endsAt\": \"{{D_11}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-007 · F — Disparar el barrido del calendario (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_facility-manager}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/calendar-sync",
+            "description": "El calendario de prueba se programa desde el arnés (ver el Given del flujo en validation-scenarios.md). Antes, el calendario pasa a responder en plazo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-007 · G — Leer la reserva (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FL-CAL-008 — el evento en duda se recupera al cambiar",
+      "item": [
+        {
+          "name": "FL-CAL-008 · A — Alta de salas en lote (207)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_facility-manager}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runId}}-c008"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/batch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rooms\": [\n    {\n      \"name\": \"Norte\",\n      \"location\": \"Planta 1\",\n      \"capacity\": 8,\n      \"kind\": \"meeting\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 207', () => pm.response.to.have.status(207));",
+                  "pm.collectionVariables.set('r1', pm.response.json().items[0].result && pm.response.json().items[0].result.roomId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-008 · B — Reservar (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runId}}-k-b1"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"A\",\n  \"attendees\": 4,\n  \"startsAt\": \"{{D_10}}\",\n  \"endsAt\": \"{{D_11}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('b1', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-008 · C — Confirmar (el calendario crea sin responder) (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}/confirm",
+            "description": "El calendario de prueba se programa desde el arnés (ver el Given del flujo en validation-scenarios.md)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-008 · D — Leer la sala (captura ETag) (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('etag_room', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-008 · E — Cambiar el título a B (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etag_room}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"B\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "El calendario de prueba se programa desde el arnés (ver el Given del flujo en validation-scenarios.md). Antes, el calendario pasa a responder en plazo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('etag_room', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-008 · F — Leer la reserva (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FL-CAL-009 — el cambio no crea el evento nuevo mientras el viejo siga vivo",
+      "item": [
+        {
+          "name": "FL-CAL-009 · A — Alta de salas en lote (207)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_facility-manager}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runId}}-c009"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/batch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rooms\": [\n    {\n      \"name\": \"Norte\",\n      \"location\": \"Planta 1\",\n      \"capacity\": 8,\n      \"kind\": \"meeting\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 207', () => pm.response.to.have.status(207));",
+                  "pm.collectionVariables.set('r1', pm.response.json().items[0].result && pm.response.json().items[0].result.roomId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-009 · B — Reservar (201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runId}}-k-b1"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"A\",\n  \"attendees\": 4,\n  \"startsAt\": \"{{D_10}}\",\n  \"endsAt\": \"{{D_11}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('b1', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-009 · C — Confirmar (200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}/confirm"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-009 · D — Leer la sala (captura ETag) (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('etag_room', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-009 · E — Cambiar el título a B (DELETE sin responder) (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etag_room}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"B\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "El calendario de prueba se programa desde el arnés (ver el Given del flujo en validation-scenarios.md)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('etag_room', pm.response.headers.get('ETag'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-009 · F — Leer la reserva (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-009 · G — Disparar el barrido del calendario (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_facility-manager}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/calendar-sync",
+            "description": "El calendario de prueba se programa desde el arnés (ver el Given del flujo en validation-scenarios.md). Antes, el calendario pasa a responder 204 a DELETE."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAL-009 · H — Leer la reserva tras el barrido (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{r1}}/bookings/{{b1}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "FL-CAL-010 — dos réplicas barren a la vez",
       "item": [
         {
@@ -7061,7 +7750,7 @@
     },
     {
       "key": "keelVersion",
-      "value": "0.1.1"
+      "value": "0.3.0"
     },
     {
       "key": "webOrigin",

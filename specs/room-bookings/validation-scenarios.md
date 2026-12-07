@@ -1,7 +1,7 @@
 # room-bookings — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/room-bookings v0.1.1. Contrato de validación para la fase de generación.
+> specs/room-bookings v0.3.0. Contrato de validación para la fase de generación.
 
 ## Convenciones de determinación
 
@@ -34,7 +34,14 @@
   el `sub` del token de quien crea la reserva (`"ana"` en los escenarios, por convención del arnés).
 - **Calendario de prueba**: el proveedor `calendar` lo sirve el proveedor de prueba de las integraciones salientes.
   Cada flujo programa su respuesta: «responde `201` con `eventId: "ev-1"`», «responde `503`», «no responde» (supera
-  el timeout), «responde `422`», «responde `404`». Las afirmaciones sobre el calendario cuentan las peticiones
+  el timeout), «responde `422`», «responde `404`», y «crea sin responder»: registra el evento pero responde después
+  del timeout, de modo que la llamada fracasa para el servicio aunque el evento exista. Una `createEvent` que repite
+  una `Idempotency-Key` ya vista recibe el mismo `eventId` que la primera. Una `DELETE` sin programar responde `204`.
+  **Circuitos limpios**: todo flujo que confirma alguna reserva —y por tanto habla con el calendario: FL-ROOM-020,
+  FL-BKG-001, FL-BKG-031, FL-BKG-040, FL-CON-002 y todos los FL-CAL-*— corre sobre una instancia del servicio recién arrancada
+  (dos en FL-CAL-010), así que los circuitos de `createEvent` y `cancelEvent` empiezan cerrados y sin fallos
+  previos en su ventana. El circuito no evalúa su tasa de fallos hasta haber observado las 20 llamadas de su
+  ventana (`slidingWindowSize`), y ningún flujo hace tantas: dentro de un flujo el circuito no se abre. Las afirmaciones sobre el calendario cuentan las peticiones
   **recibidas** por él (método, ruta, cuerpo y cabecera `Idempotency-Key`). Sin programar, responde `201` con un
   `eventId` distinto por petición (`ev-<n>`).
 - **Cuerpo de error**: forma fija del generador —`{timestamp, status, error, code, message, details}` más
@@ -66,13 +73,13 @@
 | searchRooms | FL-ROOM-030, FL-ROOM-002, FL-ROOM-020 |
 | createBooking | FL-BKG-001, FL-BKG-002, FL-BKG-010, FL-CON-001 |
 | confirmBooking | FL-BKG-001, FL-BKG-020, FL-BKG-040, FL-CAL-001, FL-CON-002 |
-| changeBooking | FL-BKG-030, FL-BKG-031, FL-CAL-005 |
-| cancelBooking | FL-BKG-040, FL-BKG-020, FL-CAL-003 |
+| changeBooking | FL-BKG-030, FL-BKG-031, FL-CAL-005, FL-CAL-008, FL-CAL-009 |
+| cancelBooking | FL-BKG-040, FL-BKG-020, FL-CAL-003, FL-CAL-007 |
 | expireBooking | FL-BKG-020 |
 | getBooking | FL-BKG-001, FL-BKG-050 |
 | listRoomBookings | FL-BKG-060, FL-BKG-050, FL-ROOM-020 |
 | listMyBookings | FL-BKG-070, FL-BKG-050 |
-| syncCalendarEvents | FL-CAL-001, FL-CAL-002, FL-CAL-003, FL-CAL-004, FL-CAL-006, FL-CAL-010, FL-SEC-001 |
+| syncCalendarEvents | FL-CAL-001, FL-CAL-002, FL-CAL-003, FL-CAL-004, FL-CAL-006, FL-CAL-007, FL-CAL-008, FL-CAL-009, FL-CAL-010, FL-SEC-001 |
 | **clúster (2 réplicas)** | FL-CAL-010 |
 
 ## Salas
@@ -154,7 +161,7 @@
 ### FL-ROOM-010: edición de una sala con If-Match
 
 **Given**: `gestor` da de alta con `importRooms` las salas `r1` (`name: "Norte"`, `capacity: 8`) y `r2`
-(`name: "Sur"`). `gestor` y otro `gestor` leen `r1` con `getRoom` y reciben el mismo `ETag` `e0`.
+(`name: "Sur"`). `gestor` lee `r1` con `getRoom` y recibe el `ETag` `e0`, que guarda.
 
 **When**: `updateRoom` — `PATCH /api/v1/rooms/r1` como `gestor`, `If-Match: e0`, cuerpo `{ "capacity": 10,
 "hasWhiteboard": true }`.
@@ -168,7 +175,7 @@
 **Then**:
 3. `200` con `description: "Con vistas"` y `capacity: 10`; `ETag` `e2` distinto de `e1`.
 
-**When**: el otro `gestor` llama a `updateRoom` con el `ETag` de su lectura (`e0`) y `{ "capacity": 4 }`.
+**When**: `gestor` vuelve a llamar a `updateRoom` con su `ETag` ya viejo (`e0`) y `{ "capacity": 4 }`.
 
 **Then**:
 4. `412 PRECONDITION_FAILED`.
@@ -289,7 +296,7 @@
 **Then**:
 9. `["Aula", "Consejo", "Sala Ágora", "Zeta"]` (30, 14, 8, 4).
 
-**When**: `searchRooms` con `size=2`, y después con `size=2&page=1`, y con `page=5`.
+**When**: `searchRooms` con `size=2`, y después con `size=2&page=1`, y con `size=2&page=5`.
 
 **Then**:
 10. Página 0: `["Aula", "Consejo"]`, `totalElements: 4`, `totalPages: 2`.
@@ -329,16 +336,17 @@ responde a `createEvent` con `201` y `eventId: "ev-1"`.
 **Then**:
 4. `200` con la reserva: `status: "confirmed"`, `calendarEventId: "ev-1"`, `calendarRevision: 1`,
    `calendarSync: "synced"`, `heldAt` igual al de la creación; el resto como en 2.
-5. El calendario ha recibido **exactamente una** petición `POST /events` con cuerpo `{ externalReference: b1,
-   revision: 1, resourceId: r1, resourceName: "Norte", title: "Revisión trimestral", startsAt: "D 10:00:00.000Z",
-   endsAt: "D 11:30:00.000Z" }` y una cabecera `Idempotency-Key`.
+5. El calendario ha recibido **al menos una** petición `POST /events` para `b1`, todas con el cuerpo `{
+   externalReference: b1, revision: 1, resourceId: r1, resourceName: "Norte", title: "Revisión trimestral",
+   startsAt: "D 10:00:00.000Z", endsAt: "D 11:30:00.000Z" }` y la misma cabecera `Idempotency-Key` (el barrido por
+   reloj puede repetirla mientras la reserva está `outdated`).
 6. `getBooking` — `GET /api/v1/rooms/r1/bookings/b1` como `ana` devuelve `200` con el mismo cuerpo que 4.
 
 **When**: `ana` repite `confirmBooking` sobre `b1`.
 
 **Then**:
 7. `200` con el mismo cuerpo que 4.
-8. El calendario sigue habiendo recibido una sola petición `createEvent`.
+8. El calendario no ha recibido ninguna petición nueva desde 6.
 
 **Orden de evaluación de `confirmBooking`**:
 1. La sala existe → `ROOM_NOT_FOUND` (`404`).
@@ -450,7 +458,8 @@ responde a `createEvent` con `201` y `eventId: "ev-1"`.
 **Then**:
 2. `201`: la reserva vencida ya no ocupa la sala aunque la caducidad no haya pasado.
 
-**When**: el arnés espera a que la caducidad se ejecute (hasta 30 s) y `ana` lee `b1` con `getBooking`.
+**When**: el arnés espera a que la caducidad se ejecute —requisito de este contrato: una reserva `pending` vencida
+pasa a `expired` en ≤ 60 s desde su vencimiento; la espera es de hasta 70 s— y `ana` lee `b1` con `getBooking`.
 
 **Then**:
 3. `200` con `status: "expired"`, `calendarEventId: null`, `calendarRevision: 0`, `calendarSync: "synced"`; `heldAt`
@@ -562,13 +571,13 @@ el `startsAt` de `b1`.
 **Then**:
 1. `200` con la reserva: `status: "cancelled"`, `calendarEventId: null`, `calendarRevision: 2`,
    `calendarSync: "synced"`.
-2. El calendario ha recibido exactamente una petición `DELETE /events/ev-1`.
+2. El calendario ha recibido al menos una petición `DELETE /events/ev-1`, todas con la misma `Idempotency-Key`.
 3. `listRoomBookings` sobre `r1` con `statuses=pending&statuses=confirmed` (`D`) ya no devuelve `b1`.
 
 **When**: `ana` repite `cancelBooking` sobre `b1`.
 
 **Then**:
-4. `200` con el mismo cuerpo que 1, y el calendario sigue con una sola petición `DELETE`.
+4. `200` con el mismo cuerpo que 1, y el calendario no ha recibido ninguna petición nueva desde 2.
 
 **When**: `ana` anula `b2` (`pending`).
 
@@ -649,7 +658,7 @@ el `startsAt` de `b1`.
 **Then**:
 3. Exactamente `[b1]`: `b1` corta el rango; `b2` empieza justo en `to` y no lo corta.
 
-**When**: con `size=1`, y con `size=1&page=1`, y con `page=9`.
+**When**: con `size=1`, y con `size=1&page=1`, y con `size=1&page=9`.
 
 **Then**:
 4. Página 0: `[b1]`, `totalElements: 2`, `totalPages: 2`.
@@ -665,8 +674,9 @@ el `startsAt` de `b1`.
 
 ### FL-BKG-070: mis reservas
 
-**Given**: `gestor` da de alta `r1` y `r2`. `ana` crea `b1` en `r2` (`D+1` 09:00, `title: "Zoom"`), `b2` en `r1` (`D`
-09:00, `title: "Arranque"`) y `b3` en `r1` (`D` 15:00, `title: "Cierre"`); anula `b3`. `luis` crea `b4` en `r1`.
+**Given**: `gestor` da de alta `r1` y `r2`. `ana` crea `b1` en `r2` (`D+1` 09:00–10:00, `title: "Zoom"`), `b2` en
+`r1` (`D` 09:00–10:00, `title: "Arranque"`) y `b3` en `r1` (`D` 15:00–16:00, `title: "Cierre"`); anula `b3`. `luis`
+crea `b4` en `r1` (`D` 11:00–12:00).
 
 **When**: `listMyBookings` — `GET /api/v1/me/bookings` como `ana`.
 
@@ -710,8 +720,8 @@ responde `503` a `createEvent`.
 **Then**:
 1. `200` con `status: "confirmed"`, `calendarEventId: null`, `calendarRevision: 1`, `calendarSync: "outdated"`: la
    confirmación no falla por el calendario.
-2. Toda petición `createEvent` para `b1` que reciba el calendario (el intento, su reintento si el circuito está
-   cerrado, y las del barrido por reloj) lleva el mismo cuerpo (`revision: 1`) y la misma `Idempotency-Key`.
+2. Toda petición `createEvent` para `b1` que reciba el calendario (el intento, su reintento y las del barrido por
+   reloj) lleva el mismo cuerpo (`revision: 1`) y la misma `Idempotency-Key`.
 3. `listRoomBookings` muestra `b1` `confirmed`: la sala está ocupada.
 
 **When**: el calendario pasa a responder `201` con `eventId: "ev-9"` y `gestor` dispara el barrido —
@@ -734,7 +744,9 @@ responde `503` a `createEvent`.
 
 **Then**:
 1. `200` con `status: "confirmed"`, `calendarEventId: null`, `calendarRevision: 1`, `calendarSync: "rejected"`.
-2. El calendario ha recibido exactamente **una** petición `createEvent`: un 4xx no se reintenta.
+2. Toda petición `createEvent` para `b1` que haya recibido el calendario lleva `revision: 1` y la misma
+   `Idempotency-Key`, y recibió `422`: el 4xx no se reintenta (como mucho, una más del barrido por reloj si coincidió
+   con la confirmación).
 
 **When**: `gestor` dispara el barrido.
 
@@ -746,7 +758,8 @@ responde `503` a `createEvent`.
 
 **Then**:
 4. `200`; `getBooking` devuelve `calendarRevision: 2`, `calendarEventId: "ev-2"`, `calendarSync: "synced"`.
-5. El calendario ha recibido una petición `createEvent` con `revision: 2` y ninguna `DELETE` (no había evento).
+5. El calendario ha recibido al menos una petición `createEvent` con `revision: 2`, todas con la misma
+   `Idempotency-Key`, y ninguna `DELETE` (no había evento).
 
 ### FL-CAL-003: anular con el calendario caído
 
@@ -762,14 +775,15 @@ calendario pasa a no responder (supera el timeout) a `cancelEvent`.
 **When**: el calendario pasa a responder `404` a `DELETE /events/ev-1` y `gestor` dispara el barrido.
 
 **Then**:
-3. En ≤ 10 s `b1` queda `calendarSync: "synced"`, `calendarEventId: null`: el 404 cuenta como anulado.
-4. Ninguna petición `createEvent` para `b1`.
+3. En ≤ 70 s `b1` queda `calendarSync: "synced"`, `calendarEventId: null`: el 404 cuenta como anulado.
+4. Ninguna petición `createEvent` para `b1` desde la anulación.
 
 ### FL-CAL-004: un cambio pendiente que ya no sirve se abandona
 
 **Given**: `gestor` da de alta `r1`. El calendario responde `503` a todo. `ana` crea en `r1` `b1` con `startsAt` 3 s
-después de la ejecución y `endsAt` 4 s después, y la confirma (`calendarSync: "outdated"`). El arnés espera a que pase
-el `endsAt` de `b1` y vacía el registro de peticiones del calendario.
+después de la ejecución y `endsAt` 4 s después, y la confirma (`calendarSync: "outdated"`). El arnés espera a que el
+reloj del servidor supere el `endsAt` de `b1` en 5 s —ningún intento en vuelo del barrido por reloj sobrevive a
+ese margen (2 intentos de 2 s con 300 ms entre ellos)— y vacía el registro de peticiones del calendario.
 
 **When**: `gestor` dispara el barrido.
 
@@ -782,8 +796,7 @@ el `endsAt` de `b1` y vacía el registro de peticiones del calendario.
 
 **Given**: `gestor` da de alta `r1`. El calendario responde a `createEvent` con `201` y `eventId: "ev-<revision>"`,
 tomando la `revision` del cuerpo (una petición repetida recibe el mismo id), y `204` a todo `DELETE`. `ana` crea `b1`
-(`D` 10:00–11:00, `title: "A"`) y la confirma; el arnés espera (≤ 70 s, por si el circuito llega abierto de un flujo
-anterior) a que `getBooking` devuelva `calendarEventId: "ev-1"` y `calendarSync: "synced"`.
+(`D` 10:00–11:00, `title: "A"`) y la confirma: `200` con `calendarEventId: "ev-1"` y `calendarSync: "synced"`.
 
 **When**: `ana` cambia `title` a `"B"` (`If-Match` vigente) y después otra vez a `"A"`.
 
@@ -791,7 +804,8 @@ anterior) a que `getBooking` devuelva `calendarEventId: "ev-1"` y `calendarSync:
 1. Las dos respuestas son `200`.
 2. El calendario ha recibido al menos un `DELETE /events/ev-1`, al menos una `createEvent` con `title: "B"` y
    `revision: 2`, al menos un `DELETE /events/ev-2` y al menos una `createEvent` con `title: "A"` y `revision: 3`
-   (el barrido por reloj puede repetir alguna; ninguna otra revisión aparece).
+   (el barrido por reloj puede repetir alguna); aparte de la `createEvent` de la confirmación (`revision: 1`), no
+   aparece ninguna otra revisión.
 3. Todas las `createEvent` de una misma revisión llevan la misma `Idempotency-Key`, y las de las revisiones 1, 2 y 3
    son distintas entre sí: volver a `"A"` no reutiliza la del evento ya anulado.
 4. `getBooking` devuelve `calendarEventId: "ev-3"`, `calendarRevision: 3`, `calendarSync: "synced"`.
@@ -811,16 +825,94 @@ anterior) a que `getBooking` devuelva `calendarEventId: "ev-1"` y `calendarSync:
 
 **Then**:
 1. La anulación responde `200` con `status: "cancelled"`.
-2. La confirmación responde `200` o `409 CONCURRENT_MODIFICATION`.
-3. Tras disparar el barrido, en ≤ 10 s `getBooking` devuelve `status: "cancelled"`, `calendarEventId: null`,
+2. La confirmación responde `200` con la reserva tal como quedó tras su última escritura: `status: "cancelled"`,
+   `calendarEventId: "ev-1"`, `calendarRevision: 2`, `calendarSync: "outdated"`.
+3. Tras disparar el barrido, en ≤ 70 s (cubre un ciclo del barrido por reloj en curso) `getBooking` devuelve `status: "cancelled"`, `calendarEventId: null`,
    `calendarSync: "synced"`.
 4. El calendario ha recibido exactamente una petición `DELETE /events/ev-1`: el evento creado en vuelo no queda
    huérfano.
 
+### FL-CAL-007: el evento en duda se recupera al anular
+
+**Given**: `gestor` da de alta `r1`. `ana` crea `b1` (`D` 10:00–11:00). El calendario **crea sin responder** a
+`createEvent` (asigna `eventId: "ev-1"` a la clave de `b1` con `revision: 1`) y no responde a `DELETE`. `ana` confirma
+`b1`: `200` con `calendarEventId: null`, `calendarRevision: 1`, `calendarSync: "outdated"`. El arnés anota la
+`Idempotency-Key` de la `createEvent` de la confirmación y después vacía el registro de peticiones del calendario.
+
+**When**: `ana` anula `b1`.
+
+**Then**:
+1. `200` con `status: "cancelled"`, `calendarEventId: null`, `calendarRevision: 2`, `calendarSync: "outdated"`: el
+   evento pudo crearse, así que la reserva no se da por reflejada.
+2. El calendario no ha recibido ninguna `DELETE` para `b1`: no había id que anular.
+3. `luis` crea en `r1` una reserva en `D` 10:00–11:00 → `201`: la sala está libre.
+
+**When**: el calendario pasa a responder en plazo (`201` a `createEvent`, con el mismo `eventId` para una clave ya
+vista, y `204` a `DELETE`) y `gestor` dispara el barrido.
+
+**Then**:
+4. En ≤ 70 s `getBooking` sobre `b1` devuelve `status: "cancelled"`, `calendarEventId: null`, `calendarRevision: 2`,
+   `calendarSync: "synced"`.
+5. El calendario ha recibido al menos una `createEvent` para `b1` con `revision: 1` y la **misma** `Idempotency-Key`
+   que la anotada de la confirmación, ninguna con `revision: 2`, y exactamente una `DELETE /events/ev-1` respondida con
+   `204`: el evento en duda no queda huérfano.
+
+**Casos borde**:
+- Mismo `Given`, pero al disparar el barrido el calendario responde `422` a la `createEvent` de recuperación: `b1`
+  queda `calendarSync: "synced"`, `calendarEventId: null`, y el calendario no recibe ninguna `DELETE` (un 4xx dice
+  que no se creó ningún evento).
+- Una reserva `confirmed` `rejected` (sin evento) que se anula queda `synced` sin ninguna petición al calendario.
+
+### FL-CAL-008: el evento en duda se recupera al cambiar
+
+**Given**: `gestor` da de alta `r1`. `ana` crea `b1` (`D` 10:00–11:00, `title: "A"`). El calendario **crea sin
+responder** a `createEvent`, con `eventId: "ev-<revision>"`. `ana` confirma `b1`: `200` con `calendarEventId: null`,
+`calendarRevision: 1`, `calendarSync: "outdated"`. Después el calendario pasa a responder en plazo (`201` con
+`eventId: "ev-<revision>"`, el mismo para una clave ya vista; `204` a `DELETE`).
+
+**When**: `ana` cambia `title` a `"B"` (`If-Match` vigente de `r1`).
+
+**Then**:
+1. `200` con la sala y un `ETag` nuevo.
+2. En ≤ 70 s `getBooking` devuelve `title: "B"`, `calendarRevision: 2`, `calendarEventId: "ev-2"`,
+   `calendarSync: "synced"`.
+3. El calendario ha recibido al menos una `DELETE /events/ev-1` y al menos una `createEvent` con `title: "B"` y
+   `revision: 2`; toda `createEvent` con `revision: 1` lleva `title: "A"` y la misma `Idempotency-Key` que la de la
+   confirmación. Se acepta que la recuperación la haga el cambio o un barrido por reloj que llegue antes: el
+   resultado observable es el mismo.
+
+**Casos borde**:
+- La recuperación no escribe por sí misma: un `If-Match` viejo sigue respondiendo `412 PRECONDITION_FAILED`, y en ese
+  caso el calendario no recibe ninguna `DELETE`.
+
+### FL-CAL-009: el cambio no crea el evento nuevo mientras el viejo siga vivo
+
+**Given**: `gestor` da de alta `r1`. `ana` crea `b1` (`D` 10:00–11:00, `title: "A"`) y la confirma (calendario `201`,
+`ev-1`; `synced`). El calendario pasa a no responder a `DELETE` y sigue respondiendo `201` a `createEvent`. Se vacía
+el registro de peticiones.
+
+**When**: `ana` cambia `title` a `"B"` (`If-Match` vigente).
+
+**Then**:
+1. `200`; `getBooking` devuelve `calendarRevision: 2`, `calendarEventId: "ev-1"`, `calendarSync: "outdated"`.
+2. El calendario ha recibido `DELETE /events/ev-1` y **ninguna** `createEvent`, tampoco del barrido por reloj
+   mientras la anulación siga fallando.
+
+**When**: el calendario pasa a responder `204` a `DELETE` y `201` con `eventId: "ev-2"` a `createEvent`; `gestor`
+dispara el barrido.
+
+**Then**:
+3. En ≤ 70 s `getBooking` devuelve `calendarEventId: "ev-2"`, `calendarRevision: 2`, `calendarSync: "synced"`.
+4. Respondidas con éxito: exactamente una `DELETE /events/ev-1` y una `createEvent` con `title: "B"` y `revision: 2`.
+
+**Casos borde**:
+- Si la `DELETE` recibe `422`, `b1` queda `calendarSync: "rejected"` con `calendarEventId: "ev-1"` y sin ninguna
+  `createEvent`.
+
 ### FL-CAL-010: dos réplicas barren a la vez
 
 **Given**: dos instancias del servicio vivas. `gestor` da de alta `r1`. El calendario responde `503` a todo; `ana`
-crea y confirma `b1`, `b2` y `b3` (`D` 09:00, 11:00 y 13:00; las tres `outdated`) y crea `b4` (`D` 15:00) sin
+crea y confirma `b1`, `b2` y `b3` (`D` 09:00–10:00, 11:00–12:00 y 13:00–14:00; las tres `outdated`) y crea `b4` (`D` 15:00–16:00) sin
 confirmarla: `pending` y `synced` (control). Se vacía el registro del calendario y, **después**, el calendario pasa a
 responder `201`.
 

@@ -1,5 +1,5 @@
 reviewedBy: keel-gap-sweep
-reviewedAt: 0.1.0
+reviewedAt: 0.3.0
 
 coverage:
   - class: 1
@@ -21,7 +21,7 @@ coverage:
     units: [Room, Booking]
     result: findings
   - class: 8
-    units: [clients.calendar]
+    units: [clients.calendar, calendar.activations.createCalendarEvent, calendar.activations.cancelCalendarEvent]
     result: findings
   - class: 9
     units: [importRooms, updateRoom, retireRoom, getRoom, searchRooms, createBooking, confirmBooking, changeBooking, cancelBooking, expireBooking, getBooking, listRoomBookings, listMyBookings, syncCalendarEvents]
@@ -215,6 +215,34 @@ findings:
       si la revisión no cambió; si la reserva cambió o se anuló, queda outdated y la siguiente pasada anula ese
       evento.
   - class: 4
+    unit: changeBooking
+    what: >-
+      La escritura intermedia de la anulación (releer y guardar calendarEventId = null) no dice qué hace si al
+      releer la reserva ya no está en la revisión que escribió el cambio: si otra operación la anuló (cancelled
+      synced, sin id) o la cambió, ¿pone null igual, devuelve la reserva a outdated, y sigue con createEvent con
+      los datos y la revisión del cambio? Si crea y la creación queda sin respuesta, el evento en duda es de una
+      revisión que ya no es la actual (o de una cancelled synced), ninguna recuperación repite esa petición y queda
+      huérfano.
+    severity: gap
+    state: decided
+    reason: >-
+      changeBooking guarda el null y llama a createEvent solo si, al releer, calendarRevision sigue siendo la que
+      escribió el cambio; si se movió, no crea el evento y la reserva queda outdated para el barrido o la
+      siguiente operación. Decidido por el diseñador.
+  - class: 4
+    unit: syncCalendarEvents
+    what: >-
+      En una confirmed, entre cancelEvent y createEvent el barrido relee para guardar calendarEventId = null y luego
+      crea «con los datos y la revisión actuales», sin decir si actuales es la relectura del inicio o la de esa
+      escritura, ni qué hace si entretanto la reserva se anuló o cambió de revisión: con la segunda lectura crearía
+      el evento de una cancelled y, con la revisión sin moverse desde ahí, la guardaría synced con el evento vivo.
+    severity: gap
+    state: decided
+    reason: >-
+      El barrido decide con lo que leyó antes de llamar al calendario: tras guardar el null, crea el evento con
+      esos datos y esa revisión solo si la reserva sigue confirmed y en la misma calendarRevision; si se anuló o
+      cambió, no crea nada y la deja para el siguiente ciclo. Decidido por el diseñador.
+  - class: 4
     unit: confirmBooking
     what: >-
       Dos confirmaciones simultáneas de la misma reserva (reintento del cliente con la primera en vuelo): la
@@ -354,6 +382,77 @@ findings:
       Nuevo valor CalendarSync abandoned para la reserva cuya franja terminó con el cambio sin aplicar; synced
       vuelve a significar solo que el calendario la refleja o que no hay nada que reflejar.
 
+  - class: 8
+    unit: calendar.activations.cancelCalendarEvent
+    what: >-
+      changeBooking no dice si llama a createEvent cuando cancelEvent del evento vigente falla (sin respuesta o
+      4xx distinto de 404); si lo llama y crea, «calendarEventId pasa al nuevo si se creó» pisa el id del evento
+      viejo, que sigue vivo en el calendario y ya nadie puede anular (el barrido sí guarda la anulación antes de
+      crear).
+    severity: gap
+    state: decided
+    reason: >-
+      changeBooking solo crea el evento nuevo si la anulación del viejo tuvo éxito (o 404) o no había evento; si no,
+      queda outdated (rejected con un 4xx) con el id del viejo y syncCalendarEvents termina. Decidido por el diseñador.
+  - class: 8
+    unit: calendar.activations.cancelCalendarEvent
+    what: >-
+      Un 4xx distinto de 404 al anular el evento de una reserva cancelled la deja rejected «hasta que la reserva
+      vuelva a cambiar», pero una cancelled no puede cambiar (BOOKING_NOT_CHANGEABLE): el evento queda para
+      siempre ocupando la sala en el calendario corporativo y ninguna operación permite encontrar las reservas
+      rejected para actuar.
+    severity: risk
+    state: accepted
+    reason: >-
+      Un 4xx distinto de 404 al anular es un fallo de configuración del proveedor (recurso o credencial), visible en
+      la monitorización de las llamadas salientes; el evento se limpia a mano en el calendario. No se añade un
+      filtro por calendarSync a la API. Decidido por el diseñador.
+  - class: 8
+    unit: calendar.activations.createCalendarEvent
+    what: >-
+      El degradedTo dice que una rejected no se reintenta «hasta que la reserva vuelva a cambiar», pero
+      changeBooking solo la vuelve a outdated si cambian title, startsAt o endsAt: no dice que un cambio solo de
+      attendees la deja rejected, y un generador que lea el degradedTo la reintentaría.
+    severity: risk
+    state: decided
+    reason: >-
+      El degradedTo de createCalendarEvent dice ahora «hasta que cambien su title, startsAt o endsAt (un cambio solo
+      de attendees la deja rejected)», y el de cancelCalendarEvent distingue la anulación del cambio.
+  - class: 8
+    unit: calendar.activations.createCalendarEvent
+    what: >-
+      Evento en duda que changeBooking no puede recuperar: la repetición de createEvent antes de escribir no
+      responde (o el circuito está abierto), el cambio sigue y la revisión se mueve; si el proveedor había creado
+      el evento, queda huérfano en el calendario.
+    severity: risk
+    state: accepted
+    reason: >-
+      Exige dos fallos seguidos contra el proveedor dentro de la ventana de un ciclo del barrido, el primero
+      después de que el proveedor creara el evento. Bloquear el cambio de la reserva por el calendario
+      contradiría que la reserva es la verdad. Limpieza manual. Decidido por el diseñador.
+  - class: 8
+    unit: calendar.activations.createCalendarEvent
+    what: >-
+      La recuperación del evento en duda repite la misma petición, y resourceName es el nombre actual de la sala:
+      si updateRoom la renombra dentro de la ventana, el contenido cambia, la clave no devuelve el evento original
+      y ese queda huérfano.
+    severity: risk
+    state: accepted
+    reason: >-
+      Necesita un timeout tras crear el evento y un renombrado de la sala antes del siguiente ciclo del barrido.
+      Mismo criterio que el nombre viejo en los eventos ya creados. Limpieza manual. Decidido por el diseñador.
+  - class: 8
+    unit: calendar.activations.createCalendarEvent
+    what: >-
+      La recuperación del evento en duda depende de que el proveedor recuerde la Idempotency-Key; el contract no
+      decía cuánto tiempo, y una recuperación posterior a esa retención crea un evento duplicado.
+    severity: risk
+    state: accepted
+    reason: >-
+      El contract de createEvent declara el supuesto: el proveedor recuerda cada clave al menos 24 h. Una caída
+      del proveedor más larga puede duplicar un evento en duda; se acepta, con limpieza manual. Decidido por el
+      diseñador.
+
   # ─── 9. Autorización a nivel de dato ───────────────────────────────────────────────
   - class: 9
     unit: confirmBooking
@@ -438,7 +537,7 @@ findings:
     state: accepted
     reason: >-
       Booking es hija de Room: en relacional el generador indexa la clave hacia la sala en la tabla de la hija y las
-      consultas del agregado entran por ella (decisions.yaml REV-PERSIST-MISSING-INDEX).
+      consultas del agregado entran por ella (review.yaml REV-PERSIST-MISSING-INDEX).
   - class: 14
     unit: Room
     what: >-
@@ -501,4 +600,4 @@ findings:
     severity: risk
     state: accepted
     reason: >-
-      Aceptado en decisions.yaml (REV-PERSONAL-CLASSIFICATION): el asunto se trata como dato no personal.
+      Aceptado en review.yaml (REV-PERSONAL-CLASSIFICATION): el asunto se trata como dato no personal.

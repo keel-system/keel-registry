@@ -26,7 +26,7 @@ types:
     values: [active, retired]
 
   CalendarSync:
-    description: "Estado del espejo de la reserva en el calendario externo: lo refleja (synced, o no hay nada que reflejar); tiene un cambio pendiente que el barrido reintentará (outdated); el proveedor rechazó el cambio con un 4xx y nadie lo reintenta hasta que la reserva vuelva a cambiar (rejected); o la franja terminó con el cambio sin aplicar y ya no se intentará (abandoned)."
+    description: "Estado del espejo de la reserva en el calendario externo: lo refleja (synced, o no hay nada que reflejar); tiene un cambio pendiente que el barrido reintentará (outdated); el proveedor rechazó el cambio con un 4xx y nadie lo reintenta hasta que cambien su title, startsAt o endsAt (rejected); o la franja terminó con el cambio sin aplicar y ya no se intentará (abandoned)."
     values: [synced, outdated, rejected, abandoned]
 
   BookingStatus:
@@ -73,7 +73,7 @@ entities:
       endsAt:          { type: timestamp, required: true, description: "Fin de la franja (excluido)." }
       status:          { type: BookingStatus, required: true, default: pending, description: "Situación de la reserva; qué estados ocupan la sala lo dice la invariante de Room." }
       heldAt:          { type: timestamp, required: true, description: "Instante en que se retuvo la franja; lo estampa createBooking y desde él cuenta el plazo de confirmación. No cambia después." }
-      calendarEventId: { type: string, description: "Id del último evento que el calendario creó para la reserva y que aún no se sabe anulado. Lo escriben confirmBooking, changeBooking y syncCalendarEvents al crear un evento, y vuelve a null cuando se anula; null mientras no hay evento. Puede ser de una revisión anterior mientras calendarSync es outdated.", constraints: { maxLength: 255 } }
+      calendarEventId: { type: string, description: "Id del último evento que el calendario creó para la reserva y que aún no se sabe anulado. Lo escriben confirmBooking, changeBooking y syncCalendarEvents al crear un evento, y vuelve a null cuando se anula. Null mientras no se conoce ningún evento vivo: con calendarSync outdated puede existir uno creado cuya respuesta no llegó (el evento en duda), que se recupera repitiendo la misma createEvent. Puede ser de una revisión anterior mientras calendarSync es outdated.", constraints: { maxLength: 255 } }
       calendarRevision: { type: int, required: true, default: 0, constraints: { min: 0 }, description: "Contador que escribe el servidor y ningún input admite: empieza en 0 y sube en uno con cada cambio que el calendario tiene que reflejar (la confirmación, un cambio de title, startsAt o endsAt de una confirmed, y la anulación de una confirmed). Viaja en createEvent y hace única la clave de idempotencia por revisión." }
       calendarSync:    { type: CalendarSync, required: true, default: synced, description: "Estado del espejo en el calendario. Una pending, una expired y una cancelled sin evento que anular son synced: no hay nada que reflejar." }
     checks:

@@ -1,0 +1,29 @@
+# Capa dependencies — de qué otros servidores depende este servicio.
+# Solo hay uno: el calendario corporativo externo, al que se le ENCARGA trabajo (crear y anular eventos)
+# y del que no se lee ningún dato para decidir. La reserva es la verdad y el calendario un espejo: el
+# protocolo completo (revisión, escritura del resultado fuera de la transacción, outdated/rejected/abandoned)
+# vive en la cabecera de reservas de use-cases, y la resiliencia de cada llamada en http-clients.
+# El proveedor no publica INTEGRATION.md: no hay contract que fijar, y no se inventa.
+
+dependencies:
+  calendar:
+    description: "Calendario corporativo externo donde cada reserva confirmada se refleja como evento en el recurso de su sala. No le leemos nada: le pedimos que cree y anule eventos."
+    activations:
+      createCalendarEvent:
+        description: "Reflejar en el calendario la reserva confirmada, o su nueva versión tras un cambio de title, startsAt o endsAt, no es trabajo nuestro: lo hace el proveedor."
+        triggeredBy: [confirmBooking, changeBooking, syncCalendarEvents]
+        via: { client: calendar, call: createEvent }
+        effect: "Aparece en el calendario del recurso de la sala un evento con el asunto y la franja de la reserva; su id se guarda en calendarEventId."
+        awaits: outcome
+        onFailure:
+          action: degrade
+          degradedTo: "La reserva se confirma o cambia igual y queda calendarSync = outdated, visible al leerla; syncCalendarEvents lo reintenta cada minuto. Con un 4xx del proveedor queda rejected y no se reintenta hasta que cambien su title, startsAt o endsAt (un cambio solo de attendees la deja rejected)."
+      cancelCalendarEvent:
+        description: "Retirar del calendario el evento de una reserva que se anula, o la versión vieja de una que cambia, tampoco es trabajo nuestro."
+        triggeredBy: [changeBooking, cancelBooking, syncCalendarEvents]
+        via: { client: calendar, call: cancelEvent }
+        effect: "El evento deja de estar en el calendario del recurso de la sala; calendarEventId vuelve a null."
+        awaits: outcome
+        onFailure:
+          action: degrade
+          degradedTo: "La reserva se anula (la sala queda libre igual) o cambia (sin crear el evento nuevo mientras el viejo siga vivo) y queda calendarSync = outdated, visible al leerla; syncCalendarEvents lo reintenta cada minuto. Un 404 del proveedor cuenta como anulado; otro 4xx la deja rejected sin reintento, y en una cancelled el evento se limpia a mano en el calendario."

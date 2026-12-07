@@ -340,7 +340,7 @@
       "variant": "room-bookings",
       "service": {
         "name": "room-bookings",
-        "version": "0.1.1",
+        "version": "0.3.0",
         "dsl": "2.33",
         "domain": "workplace",
         "basedOn": null,
@@ -381,6 +381,7 @@
         "api",
         "security",
         "http-clients",
+        "dependencies",
         "persistence"
       ],
       "counts": {
@@ -394,6 +395,7 @@
         "roles": 1,
         "serviceClients": 0,
         "httpClients": 1,
+        "dependencies": 1,
         "persistedEntities": 2
       },
       "status": {
@@ -423,6 +425,7 @@
         "specs/room-bookings/api.keel.yaml",
         "specs/room-bookings/security.keel.yaml",
         "specs/room-bookings/http-clients.keel.yaml",
+        "specs/room-bookings/dependencies.keel.yaml",
         "specs/room-bookings/persistence.keel.yaml",
         "specs/room-bookings/design.yaml",
         "specs/room-bookings/decisions.yaml",

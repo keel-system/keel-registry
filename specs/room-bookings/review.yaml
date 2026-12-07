@@ -1,87 +1,127 @@
 reviewedBy: keel-design-review
-reviewedAt: 0.1.0
+reviewedAt: 0.3.0
 findings:
   - id: REV-DOMAIN-VAGUE-INVARIANT
     scope: domain.entities.Room.invariants
     verdict: fixed
     note: >-
-      Corregido por decisión del diseñador: una invariante nueva de Room define qué reservas ocupan la sala
-      (confirmed, o pending en plazo y con startsAt futuro). Una pending vencida o ya empezada no ocupa la sala
-      aunque expireBooking no haya pasado; SLOT_UNAVAILABLE y ROOM_HAS_UPCOMING_BOOKINGS se reescribieron sobre esa
-      definición.
+      Verificado en 0.3.0 (las invariantes de Room no cambian): la primera define qué reservas ocupan la sala
+      (confirmed, o pending con heldAt + holdMinutes posterior al instante y startsAt futuro), y SLOT_UNAVAILABLE,
+      ROOM_HAS_UPCOMING_BOOKINGS y la rule de solape de createBooking se apoyan en ella. La de aforo fija cuándo se
+      mide («en el momento en que se creó o cambió»), en línea con la rule de updateRoom que no la aplica
+      retroactivamente.
   - id: REV-DOMAIN-DEADLINE-SINCE
     verdict: ok
     note: >-
-      Booking.lifecycle.deadlines.pending cuenta desde heldAt. Lo estampa createBooking («heldAt = instante de la
-      petición»), la reserva nace pending y no hay arista de vuelta a pending; changeBooking declara que heldAt no
-      cambia. El reloj empieza donde lo pide el negocio.
+      Booking.lifecycle.deadlines.pending cuenta desde heldAt, que estampa createBooking («heldAt = instante de la
+      petición»); la reserva nace pending y no hay arista de vuelta a pending. changeBooking repite que heldAt no
+      cambia y la description del campo dice «No cambia después». Nada de esto se toca en 0.3.0.
   - id: REV-DOMAIN-INVARIANT-IS-TRANSITION
     verdict: ok
     note: >-
-      Las dos invariantes de Room hablan de solape y aforo, no de estados. Lo que la prosa dice de estados (sala
-      retirada sin reservas nuevas ni cambios; pending que caduca) está en Room.lifecycle, Booking.lifecycle y su
-      deadline, y en ROOM_RETIRED.
+      Las tres invariantes de Room hablan de ocupación (definición por estado y plazo), solape y aforo; ninguna
+      describe una arista. Las transiciones que la prosa menciona (sala retirada, pending que caduca) están en
+      Room.lifecycle, Booking.lifecycle con su deadline y ROOM_RETIRED. Los cambios de 0.3.0 son del espejo del
+      calendario, no del ciclo de vida.
   - id: REV-DOMAIN-INVARIANT-PROSE
     scope: domain.entities.Booking
     verdict: fixed
     note: >-
-      Corregido: Booking declara el check { forbids: calendarEventId, when: { field: status, in: [pending, expired]
-      } }.
+      Verificado: Booking sigue declarando { forbids: calendarEventId, when: { field: status, in: [pending,
+      expired] } } y { field: endsAt, op: gt, than: startsAt }. Lo que 0.3.0 reescribe en la description de
+      calendarEventId (null con un evento en duda cuando calendarSync es outdated) es protocolo del espejo que
+      depende de lo que el proveedor hizo, no una relación entre campos que quepa en un check.
   - id: REV-DOMAIN-BOUND-SERVER-WRITTEN
     scope: domain.entities.Booking.fields.calendarEventId
     verdict: fixed
     note: >-
-      Corregido: createEvent.response.eventId declara maxLength 255, la misma cota que la entidad; el contract dice
-      que un id más largo es una respuesta fuera de contrato y se trata como llamada fallida (la reserva queda
-      outdated), nunca como 422.
+      Verificado: createEvent.response.eventId mantiene maxLength 255, igual que Booking.calendarEventId, y el
+      contract trata un id más largo como llamada fallida; toda vía que escribe el id (confirmBooking, changeBooking
+      con su recuperación del evento en duda, syncCalendarEvents) lo lee de esa misma llamada. calendarRevision
+      (min 0) solo sube; calendarRevision − 1 solo viaja en la petición del barrido y vale ≥ 1, porque la cancelled
+      sin id viene de una confirmed (revisión ≥ 1) a la que la anulación sumó uno. 0.3.0 no añade escrituras
+      calculadas nuevas: la de changeBooking tras cancelEvent pone null.
   - id: REV-DOMAIN-PROMISED-STATE
     scope: domain.types.CalendarSync
     verdict: fixed
     note: >-
-      Corregido: CalendarSync gana abandoned (franja terminada con el cambio sin aplicar) y rejected (4xx del
-      proveedor). synced vuelve a significar solo que el calendario refleja la reserva, o que no hay nada que
-      reflejar.
+      Verificado: CalendarSync conserva synced, outdated, rejected y abandoned, y el estado «en duda» se representa
+      con los campos que hay (outdated con calendarEventId null). La observación de 0.2.0 sobre las descriptions
+      queda resuelta: la de calendarEventId dice ahora «Null mientras no se conoce ningún evento vivo: con
+      calendarSync outdated puede existir uno creado cuya respuesta no llegó», y la de CalendarSync.rejected dice
+      «hasta que cambien su title, startsAt o endsAt», igual que el degradedTo de createCalendarEvent y la rule de
+      changeBooking.
   - id: REV-PERSONAL-CLASSIFICATION
     scope: domain.entities.Booking.fields.title
     verdict: accepted
     note: >-
-      Aceptado por el diseñador: el
-      asunto se trata como dato no personal. Es lo que muestra cualquier calendario de oficina en la agenda de la
-      sala y lo que viaja al calendario externo; marcarlo personal lo sacaría de los logs sin cambiar quién lo ve.
+      Booking.title (texto libre que puede nombrar personas) sigue sin personal: true. El propio diseño explica en
+      prosa por qué, en la rule de listRoomBookings: «El title sí se muestra: es el asunto de la reunión, como en
+      cualquier calendario de oficina»; gaps.yaml clase 19 lo registra como riesgo accepted. Observación: esa
+      entrada de gaps.yaml ahora cita «review.yaml (REV-PERSONAL-CLASSIFICATION)», así que gaps y review se citan
+      el uno al otro. El motivo de fondo está en la rule de listRoomBookings, no en ninguno de los dos.
   - id: REV-USECASES-INTERNAL-REPEAT
     verdict: ok
     note: >-
-      Commands HTTP sin idempotency: updateRoom y changeBooking fijan valores (no suman) y además exigen If-Match;
-      retireRoom, confirmBooking y cancelBooking pasan por una transición irrepetible (las dos últimas son
-      idempotentes por estado, recogido en decisions.yaml); syncCalendarEvents trabaja según el estado y no se
-      solapa. Ninguno acumula un efecto dentro del proceso. Las llamadas al calendario las cubre
-      CHK-USECASES-REPEATABLE-ESCAPES, no esta pregunta. Nota menor: un reintento de retireRoom después de un
-      timeout recibe 409 ROOM_RETIRED aunque la retirada se hizo; no repite ningún efecto.
+      Los commands HTTP sin idempotency no acumulan ningún efecto dentro del proceso. updateRoom y changeBooking
+      fijan valores y exigen If-Match. retireRoom, confirmBooking y cancelBooking son idempotentes por estado
+      (decisions.yaml §3.2), y cancelBooking ya cancelled responde tal cual, también con la regla de respuesta
+      nueva de 0.3.0. syncCalendarEvents trabaja por estado, no se solapa y, desde 0.3.0, relee cada reserva y la
+      salta si ya no está outdated. Lo que se repite fuera del proceso (createEvent/cancelEvent) es asunto de
+      CHK-USECASES-REPEATABLE-ESCAPES, aceptado en decisions.yaml.
   - id: REV-USECASES-GUARD-ORDER
     verdict: ok
     note: >-
-      Ninguna rule fija en qué orden se comprueban los rechazos (createBooking, confirmBooking, changeBooking,
-      cancelBooking solo listan errores y su when). No hay ningún orden declarado que pueda ser imposible de
-      implementar. La precedencia que falta, si importa, es cosa del análisis de huecos.
+      confirmBooking y cancelBooking fijan el orden: sala y reserva existen (404) → organizador o facility-manager
+      (403) → idempotencia por estado (200) → resto. Cada paso usa solo lo cargado en el anterior. En changeBooking
+      la recuperación del evento en duda va «pasadas todas las guardas y antes de escribir», y el 412 de If-Match lo
+      da la escritura condicional. Lo nuevo de 0.3.0 queda después de todas las guardas: guardar
+      calendarEventId = null tras cancelEvent, y la regla de respuesta de cancelBooking, que solo dice qué se
+      devuelve. La relectura del barrido es por reserva y no tiene guardas de petición. Es implementable tal como
+      está escrito.
   - id: REV-BATCH-ITEM-ERRORS
     scope: use-cases.importRooms.batch
     verdict: ok
     note: >-
-      importRooms (per-item) declara ROOM_NAME_TAKEN, que solo depende del elemento, y está en itemErrors. Los
-      demás errores (IDEMPOTENCY_KEY_REQUIRED, IN_PROGRESS, REUSED) son de la petición entera y tienen que
-      detenerla antes del primer elemento.
+      importRooms (atomicity per-item) declara ROOM_NAME_TAKEN en itemErrors, y ese error depende solo del elemento
+      o de uno anterior del lote. IDEMPOTENCY_KEY_REQUIRED, IN_PROGRESS y REUSED son de la petición entera y tienen
+      que detenerla. Sin cambios en 0.3.0.
   - id: REV-SEC-RESOURCE-SCOPE
     verdict: ok
     note: >-
-      El servicio gestiona una sola oficina (service.description), así que facility-manager es global a propósito:
-      «gestiona las salas de la oficina y puede actuar sobre cualquier reserva». El único alcance por recurso que
-      menciona la prosa (una reserva la confirma, cambia, anula o ve su organizador) está declarado en
-      security.ownership.Booking con owner organizerId, readMiss not-found y exemptRoles facility-manager.
-      listMyBookings filtra por callerSubject. La prosa no habla de ningún alcance más (por planta, por equipo…).
+      Hay una sola oficina (service.description), así que facility-manager es global a propósito («puede actuar
+      sobre cualquier reserva»). El alcance por recurso que da por hecho la prosa (la reserva es de su organizador)
+      está declarado en security.ownership.Booking: owner organizerId, operations confirm/change/cancel, reads
+      getBooking, readMiss forbidden, exemptRoles facility-manager. listMyBookings filtra por callerSubject. 0.3.0 no
+      toca security ni añade operaciones.
+  - id: REV-DEPS-NO-COMPENSATION
+    scope: dependencies.calendar.activations.createCalendarEvent
+    verdict: fixed
+    note: >-
+      Comprobado contra las rules de 0.3.0: el caso en vuelo de changeBooking queda cerrado. Rule del espejo de
+      changeBooking: cancelEvent; si sale bien (o 404), relee y guarda calendarEventId = null (sigue outdated), y
+      solo después llama a createEvent. Recorridos: (1) guardar el null agota sus reintentos → no se crea; queda
+      outdated con el id viejo, ya anulado, y syncCalendarEvents lo vuelve a anular (404 = anulado) y crea. (2)
+      createEvent sin respuesta, o su resultado sin guardar → outdated sin id, el evento en duda, con la
+      petición (datos actuales, revisión N) intacta mientras nada mueva title/startsAt/endsAt. La recuperan el
+      barrido (confirmed sin id: createEvent con datos y revisión actuales), changeBooking (repite antes de
+      escribir) y cancelBooking (queda outdated sin llamar; el barrido repite con calendarRevision − 1 = N, porque
+      anular sube uno y no toca title ni franja). (3) Un cambio solo de attendees no mueve la revisión ni la firma.
+      La relectura del barrido y la regla de respuesta de cancelBooking no abren caminos nuevos. El supuesto de
+      retención de claves (24 h) está en el contract de createEvent. Residuales aceptados en gaps.yaml clase 8 y en
+      decisions.yaml §3.11 (since 0.3.0): recuperación de changeBooking sin respuesta, renombrado de la sala dentro
+      de la ventana y caída del proveedor más larga que su retención. Observación menor, sin hallazgo: la rama «si
+      da un 4xx, el cambio sigue igual sin id» da por hecho que un 4xx significa «no se creó». Si el proveedor
+      respondiera 4xx a una clave con la petición original aún en vuelo (barrido o confirmación en curso), sería
+      otra cara del residual de recuperación sin respuesta, y exige un If-Match leído dentro de esa misma ventana
+      de segundos.
   - id: REV-PERSIST-MISSING-INDEX
     scope: persistence.entities.Booking.indexes
     verdict: accepted
     note: >-
-      Aceptado por el diseñador: Booking es hija de Room y no tiene
-      relación hacia ella. En relacional, el generador pone la clave hacia la sala en la tabla de la hija y las
-      consultas del agregado entran por ella; nombrarla exigiría una relación inversa que el agregado no necesita.
+      Ningún índice de Booking empieza por la sala, y la agenda, el solape y retireRoom filtran por sala y franja.
+      La explicación está en prosa en gaps.yaml clase 14 (risk, accepted): Booking es hija de Room, el generador
+      indexa la clave hacia la sala en la tabla de la hija y las consultas del agregado entran por ella. El barrido
+      sigue teniendo [calendarSync, startsAt], y su relectura de 0.3.0 es por id. Observación: esa entrada de gaps
+      ahora cita «review.yaml REV-PERSIST-MISSING-INDEX», que es una referencia circular; el motivo ya va en su
+      reason.
