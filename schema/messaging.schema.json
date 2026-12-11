@@ -165,6 +165,11 @@
                 "pattern": "^[A-Z][A-Za-z0-9]*\\.[a-z][A-Za-z0-9]*$",
                 "description": "Contra qué se resuelve el valor leído, cuando la correspondencia NO es 1:1: Entidad.campo, y ese campo tiene que ser una LISTA del dominio. Es el gemelo de security.authentication.callerIdentity.from.resolvedBy: si un recurso tiene varias credenciales y el emisor se nombra con una de ellas (metadata.source = client_id), aquí va el mismo Entidad.campo. Sin él, el valor se busca por la clave natural del recurso, y un emisor registrado con cualquier otra credencial no resuelve a nada. DSL 2.17."
               },
+              "resolvesTo": {
+                "type": "string",
+                "enum": ["serviceClient"],
+                "description": "Contra qué registro se resuelve el valor leído cuando no es una entidad del dominio. 'serviceClient': es el NOMBRE de un cliente máquina de security.serviceClients, el gemelo de callerIdentity.from.source: serviceClient por HTTP. Resuelve solo si el cliente tiene los scopes que exige la regla de acceso de la operación disparada (los mismos que podrían llamarla por HTTP), y la operación recibe ese nombre. Excluyente con resolvedBy. DSL 2.33."
+              },
               "trustedPublishers": {
                 "type": "string",
                 "minLength": 20,
@@ -174,6 +179,7 @@
               "description": { "type": "string" }
             },
             "allOf": [
+              { "not": { "required": ["resolvedBy", "resolvesTo"] } },
               {
                 "if": {
                   "type": "object",
@@ -209,6 +215,10 @@
                 "type": "boolean",
                 "default": false,
                 "description": "Tras agotar reintentos, el mensaje va a una cola de mensajes muertos."
+              },
+              "retryNotFound": {
+                "type": "boolean",
+                "description": "¿Reintenta la suscripción un «no existe» (un error 404 de la operación que dispara)? true: es la carrera de ORDEN —el hecho que se busca aún no ha llegado— y esperar la resuelve; agotados los intentos va al descarte. false: es un rechazo permanente, como los demás errores de negocio, y no gasta reintentos. Solo con retry de más de un intento y una guarda en el dominio que haga el reintento seguro."
               },
               "acknowledgeOn": {
                 "type": "array",
