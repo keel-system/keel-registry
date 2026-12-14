@@ -1,5 +1,5 @@
 reviewedBy: keel-gap-sweep
-reviewedAt: 0.1.0
+reviewedAt: 0.2.0
 
 coverage:
   - class: 1
@@ -42,7 +42,10 @@ coverage:
     units: [createBrand, updateBrand, deactivateBrand, reactivateBrand, getBrand, listBrands, createCategory, updateCategory, deactivateCategory, reactivateCategory, getCategory, listCategories, createProduct, updateProduct, publishProduct, unpublishProduct, retireProduct, getProduct, searchProducts, addProductImage, updateProductImage, removeProductImage, searchPublishedProducts, getPublishedProduct, listPublicBrands, listPublicCategories, getProductForServices, getProductsBatch]
     result: findings
   - class: 16
-    units: ['3.1', '3.2', '3.3', '3.4', '3.7', '3.8', '3.9', '3.9b', '3.10']
+    units: ['3.1', '3.2', '3.3', '3.4', '3.7', '3.8', '3.9', '3.9b', '3.10', '3.12', '3.13']
+    result: findings
+  - class: 19
+    units: [Product, Brand, Category]
     result: findings
 
 findings:
@@ -144,7 +147,7 @@ findings:
     severity: gap
     state: decided
     reason: >-
-      sort: [name:asc, id:asc] explícito; el id es desempate total. Entre nombres que solo difieren en mayúsculas o acentos el orden relativo no es contrato (convención de los escenarios).
+      sort: [name:asc] y el id como desempate implícito, que el DSL añade siempre como último criterio (docs/dsl/use-cases.md § sort), también cuando el cliente pide otro orden con ?sort= dentro de sortable.
   - class: 5
     unit: searchPublishedProducts
     what: >-
@@ -153,7 +156,20 @@ findings:
     severity: gap
     state: decided
     reason: >-
-      sort: [name:asc, id:asc] explícito, igual que searchProducts.
+      sort: [name:asc] con el id como desempate implícito del DSL, igual que searchProducts; vale también para ?sort=price.amount, donde los empates de precio son la norma.
+
+  - class: 5
+    unit: searchPublishedProducts
+    what: >-
+      Desde DSL 2.32 el texto se ordena por punto de código, y eso es contrato: en la tienda, «árbol» va
+      detrás de «Zeta» y «camiseta» detrás de «Zapatilla», tanto en el orden por defecto [name:asc] como
+      con ?sort=name. Pasa lo mismo en listBrands, listCategories y searchProducts. El diseño no dice si el
+      negocio acepta ese orden o espera el de un diccionario, que el DSL hoy no expresa. La convención de
+      validation-scenarios.md («el orden relativo entre mayúsculas y acentos no es contrato») ya no es cierta.
+    severity: gap
+    state: decided
+    reason: >-
+      Decidido por el diseñador: el texto se ordena por punto de código (contrato desde DSL 2.32) en los cuatro listados; un orden de diccionario humano, si la tienda lo quiere, lo resuelve el front sobre la página. Convención de validation-scenarios.md corregida.
 
   # ---------------------------------------------------------------- 6. Agregados
   - class: 6
@@ -214,7 +230,7 @@ findings:
     severity: gap
     state: decided
     reason: >-
-      Contrato de orden: por name y desempate por id; el orden relativo entre nombres que solo difieren en mayúsculas o acentos no es contrato y los escenarios no lo afirman (convención de determinación en validation-scenarios.md).
+      Lo fija el DSL desde 2.32 (docs/dsl/use-cases.md § sortable): el texto se ordena por punto de código, igual en todos los motores, con el id como desempate. Dos stacks ya no pueden divergir; si ese orden es el que quiere el negocio es el hallazgo abierto de clase 5 (searchPublishedProducts).
   - class: 12
     unit: service
     what: >-
@@ -326,6 +342,19 @@ findings:
     reason: >-
       Índices [name], [categoryId, name] y [brandId, name] añadidos a Product para searchProducts sin filtro de status.
 
+  - class: 14
+    unit: Product
+    what: >-
+      Los órdenes que abre sortable no los sostiene ningún índice: en searchProducts, ?sort=price.amount
+      sin filtro de status, ?sort=createdAt y ?sort=updatedAt (solo existe [status, price.amount]); en
+      searchPublishedProducts, ?sort=price.amount combinado con categoryId o brandId (no hay
+      [status, categoryId, price.amount] ni [status, brandId, price.amount]). Son colecciones paginadas
+      que crecen sin cota (decisión 3.8).
+    severity: risk
+    state: decided
+    reason: >-
+      Índices añadidos a Product: [status, categoryId, price.amount], [status, brandId, price.amount], [price.amount], [createdAt], [updatedAt].
+
   # ---------------------------------------------------------------- 15. Superficie HTTP
   - class: 15
     unit: addProductImage
@@ -361,3 +390,58 @@ findings:
     state: decided
     reason: >-
       Preguntado al diseñador: ninguna query del servicio lleva caché; marcas y categorías no publican eventos y solo podrían acotarse por TTL. Registrado en decisions.yaml (3.3).
+
+  # ---------------------------------------------------------------- 19. Ciclo de vida del dato
+  - class: 19
+    unit: Product
+    what: >-
+      createdBy y updatedBy guardan el sujeto del gestor que creó o tocó el producto (igual en Brand y
+      Category): identifican a una persona y no están marcados personal. Sin la marca pueden acabar en
+      logs, y nadie se pregunta cuánto se conservan ni qué pasa con ellos si ese gestor pide su supresión.
+    severity: risk
+    state: decided
+    reason: >-
+      createdBy y updatedBy marcados personal en Brand, Category y Product; su retención (mientras viva la fila) aceptada en decisions.yaml (OBL-PERSONAL-RETENTION-UNDECIDED).
+  - class: 19
+    unit: Product
+    what: >-
+      Ningún producto deja de existir: el fin de su vida es retired y no hay retention. La decisión 3.13
+      dice que la fila se conserva para pedidos y para el contrato M2M, pero no si es para siempre o si un
+      retired se purga pasado un plazo; tampoco qué pasa con sus imágenes en el bucket público, que
+      siguen servidas indefinidamente.
+    severity: risk
+    state: decided
+    reason: >-
+      Decidido por el diseñador: sin retention, un producto retirado se conserva indefinidamente con sus imágenes en el bucket público, porque lo referencian pedidos y el contrato M2M. Registrado en decisions.yaml (3.13).
+  - class: 19
+    unit: Product
+    what: >-
+      No hay audit.history: nadie podrá responder qué precio o qué estado tenía un producto en una fecha
+      ni quién lo cambió desde qué valor (updatedBy solo guarda el último). Es lo único de la clase que no
+      se puede decidir tarde: lo que no se guardó desde el principio no se reconstruye.
+    severity: risk
+    state: decided
+    reason: >-
+      Decidido por el diseñador: sin audit.history; el precio en una fecha lo conserva pedidos al comprar y ProductUpdated lo publica en cada cambio. Registrado en decisions.yaml (3.9b persistence.audit.history).
+  - class: 19
+    unit: Brand
+    what: >-
+      La decisión 3.9b (sin audit.history) solo razona sobre Product. Para Brand no consta que se
+      aceptara que nadie podrá responder quién desactivó, reactivó o renombró una marca ni cuándo, ni
+      desde qué nombre: updatedBy y updatedAt solo guardan el último cambio, y desactivar una marca
+      la quita del filtro público.
+    severity: risk
+    state: decided
+    reason: >-
+      Decidido por el diseñador: sin historial, con el mismo criterio que Product; solo queda el último cambio (updatedBy, updatedAt). Registrado en decisions.yaml (3.9b persistence.audit.history).
+  - class: 19
+    unit: Category
+    what: >-
+      La decisión 3.9b (sin audit.history) solo razona sobre Product. Para Category no consta que se
+      aceptara que nadie podrá responder quién desactivó, reactivó o renombró una categoría ni cuándo,
+      ni desde qué nombre: updatedBy y updatedAt solo guardan el último cambio, y desactivar una
+      categoría la quita de la navegación pública.
+    severity: risk
+    state: decided
+    reason: >-
+      Decidido por el diseñador: sin historial, con el mismo criterio que Product; solo queda el último cambio (updatedBy, updatedAt). Registrado en decisions.yaml (3.9b persistence.audit.history).

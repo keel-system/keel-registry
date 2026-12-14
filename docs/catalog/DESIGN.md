@@ -1,6 +1,6 @@
 # catalog — Documento de diseño
 
-> specs/catalog v0.1.4. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/catalog v0.2.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -19,6 +19,95 @@ Fuera de alcance, a propósito: stock, ofertas y reglas de precio (otros servici
 traducciones de contenido y búsqueda de texto completo.
 
 ## 2. Modelo de dominio
+
+**Diagramas** (salida de `keel describe specs/catalog --diagram`)
+
+### Dominio
+
+```mermaid
+classDiagram
+  direction LR
+  namespace ProductAggregate {
+    class Product {
+      <<raíz>>
+      id: uuid · id, generado
+      sku: SKU · clave natural, único, requerido
+      name: string · requerido
+      description: text
+      price: Money · requerido
+      status: ProductStatus · requerido, default draft
+      firstPublishedAt: timestamp
+      lockVersion: int · generado
+      createdAt: timestamp · generado
+      updatedAt: timestamp · generado
+      createdBy: string · personal, generado
+      updatedBy: string · personal, generado
+    }
+    class ProductImage {
+      id: uuid · id, generado
+      file: file · requerido
+      altText: string
+      position: int · requerido
+      main: boolean · requerido, default false
+    }
+  }
+  namespace BrandAggregate {
+    class Brand {
+      <<raíz>>
+      id: uuid · id, generado
+      name: string · clave natural, único, requerido
+      description: text
+      active: boolean · requerido, default true
+      lockVersion: int · generado
+      createdAt: timestamp · generado
+      updatedAt: timestamp · generado
+      createdBy: string · personal, generado
+      updatedBy: string · personal, generado
+    }
+  }
+  namespace CategoryAggregate {
+    class Category {
+      <<raíz>>
+      id: uuid · id, generado
+      name: string · clave natural, único, requerido
+      description: text
+      active: boolean · requerido, default true
+      lockVersion: int · generado
+      createdAt: timestamp · generado
+      updatedAt: timestamp · generado
+      createdBy: string · personal, generado
+      updatedBy: string · personal, generado
+    }
+  }
+  class Money {
+    <<value object>>
+    amount: decimal · requerido
+    currency: string · requerido
+  }
+  class ProductStatus {
+    <<enumeration>>
+    draft
+    active
+    retired
+  }
+  Product "*" ..> "1" Brand : brand
+  Product "*" ..> "1" Category : category
+  Product "1" *-- "*" ProductImage : images
+  ProductImage "*" --> "1" Product : product
+  note for Product "checks: requires images · when field=status in=active | field price.amount · op gt · value 0 · when field=status in=active | requires firstPublishedAt · when field=status in=active"
+```
+
+### Ciclo de vida de Product (status)
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> active : publishProduct
+  draft --> retired : retireProduct
+  active --> draft : unpublishProduct
+  active --> retired : retireProduct
+  retired --> [*]
+```
 
 **Value types**
 
@@ -42,23 +131,21 @@ traducciones de contenido y búsqueda de texto completo.
 
 Campos que nunca envía el cliente: `id`, `lockVersion`, `createdAt`, `updatedAt`, `createdBy`,
 `updatedBy` (`generated`, los pone la infraestructura) y `firstPublishedAt` (lo escribe
-`publishProduct` en la primera publicación). No hay campos `sensitive` ni `computed`.
+`publishProduct` en la primera publicación). `createdBy` y `updatedBy` son **`personal`** (el sujeto
+del gestor): ningún log ni traza lleva su valor. No hay campos `sensitive` ni `computed`.
 
-**Ciclo de vida de `Product`**
-
-```
-draft ──publish──▶ active ──retire──▶ retired (terminal)
-  ▲                  │
-  └────unpublish─────┘
-draft ──retire──▶ retired
-```
+**Ciclo de vida de `Product`**: `retired` es terminal; `active → draft` (despublicar) y `draft →
+retired` existen (ver diagrama).
 
 Marcas y categorías no tienen máquina de estados: se **desactivan** y **reactivan** (`active`), y
 nunca se borran.
 
 ## 3. Invariantes y reglas clave
 
-- Un producto `active` tiene al menos una imagen y `price.amount > 0`.
+- Un producto `active` tiene al menos una imagen, `price.amount > 0` y `firstPublishedAt` fijado. Las
+  tres son **`checks`** de la entidad: se comprueban al final de cada mutación (`422
+  INVARIANT_VIOLATED`) como red de seguridad detrás de los 409 de negocio de cada operación.
+  `publishProduct` fija `firstPublishedAt` en la misma mutación que pasa a `active`, antes del check.
 - Con imágenes, exactamente una es la principal (`main`); como máximo 10; sus posiciones son
   exactamente `0..n-1`, sin huecos ni repeticiones. La primera imagen subida es principal siempre;
   al quitar la principal, pasa a serlo la que queda en posición 0.
@@ -81,11 +168,11 @@ nunca se borran.
 | `createBrand` / `createCategory` | Alta, activa desde el inicio | `Idempotency-Key` obligatoria (24 h) |
 | `updateBrand` / `updateCategory` | Edita nombre y descripción | `PATCH` con `version` obligatoria |
 | `deactivateBrand` / `reactivateBrand`, `deactivateCategory` / `reactivateCategory` | Baja y alta lógicas | Idempotentes por naturaleza |
-| `getBrand`, `listBrands`, `getCategory`, `listCategories` | Lectura de gestión | Listados paginados, orden `name` + `id` |
+| `getBrand`, `listBrands`, `getCategory`, `listCategories` | Lectura de gestión | Listados paginados, orden `name` (+ `id`); `?sort=` por `name`, `createdAt`, `updatedAt` |
 | `createProduct` | Alta en `draft`, sin imágenes | `Idempotency-Key` obligatoria; emite `ProductCreated` |
 | `updateProduct` | Datos comerciales (y sku si nunca se publicó) | `PATCH` con `version`; emite `ProductUpdated` |
 | `publishProduct` / `unpublishProduct` / `retireProduct` | Transiciones del ciclo de vida | Transiciones irrepetibles; emiten `ProductUpdated` |
-| `getProduct`, `searchProducts` | Lectura de gestión en cualquier estado | Filtros de la tienda + `status` y prefijo de `sku` |
+| `getProduct`, `searchProducts` | Lectura de gestión en cualquier estado | Filtros de la tienda + `status` y prefijo de `sku`; `?sort=` por `name`, `sku`, `price.amount`, `createdAt`, `updatedAt` |
 | `addProductImage` | Sube una imagen (multipart) | `Idempotency-Key` obligatoria; tamaño y firma se comprueban primero |
 | `updateProductImage` | Texto alternativo, posición, portada | `PATCH` con `version` |
 | `removeProductImage` | Quita una imagen y renumera | No deja sin imagen a un producto publicado |
@@ -94,12 +181,16 @@ nunca se borran.
 
 | Operación | Qué hace |
 |---|---|
-| `searchPublishedProducts` — `GET /products` | Solo `active`; filtros acumulativos `categoryId`, `brandId`, `name` (contiene, sin mayúsculas ni acentos), `minPrice`/`maxPrice` (inclusivos); paginado, orden `name` + `id` |
+| `searchPublishedProducts` — `GET /products` | Solo `active`; filtros acumulativos `categoryId`, `brandId`, `name` (contiene, sin mayúsculas ni acentos), `minPrice`/`maxPrice` (inclusivos); paginado, orden `name` (+ `id`); `?sort=` por `name` o `price.amount` |
 | `getPublishedProduct` — `GET /products/{id}` | Ficha; `draft` y `retired` responden como inexistentes |
 | `listPublicBrands`, `listPublicCategories` | Las activas, sin paginar, para pintar los filtros |
 
 Las respuestas de la tienda traen marca y categoría **anidadas** y **no** exponen `lockVersion` ni la
 auditoría.
+
+**Orden pedido por el cliente** (`?sort=campo[,asc|desc]`, DSL 2.32): sustituye al orden por defecto y
+el `id` desempata siempre. Solo valen los campos declarados en cada listado; cualquier otro es `400
+VALIDATION_ERROR`. El texto se ordena por **punto de código** (`Z` antes que `a`, `z` antes que `á`).
 
 **Superficie servidor-a-servidor (M2M, `audience: services`)**
 
@@ -122,7 +213,11 @@ declarados: `orders` y `cart`. Ninguna query tiene caché.
   es la base pública del bucket más la key (o se resuelve por el endpoint M2M).
 - **Persistencia**: modelo relacional, frontera transaccional **por agregado** (cada operación
   escribe un solo agregado más su fila de outbox), bloqueo optimista con `lockVersion` declarada en
-  las tres raíces, auditoría de tiempos y autoría **declarada** (parte del contrato de gestión).
+  las tres raíces, auditoría de tiempos y autoría **declarada** (parte del contrato de gestión), sin
+  historial. Borrado `physical` declarado en `Product` (solo se borran imágenes hijas; ninguna raíz se
+  borra) y sin retención: todo se conserva indefinidamente. Índices de `Product` para cada combinación
+  de filtro y orden ofrecida (estado + categoría/marca + nombre o precio, y nombre, precio y fechas
+  sin filtro).
 - **Archivos**: bucket lógico `productImages`, **público**, jpeg/png/webp, 5 MB por imagen,
   comprobación del formato por la firma del contenido.
 - **Seguridad**: OIDC. Roles `catalog-editor` (lee todo; crea, edita, publica y despublica productos
@@ -168,7 +263,10 @@ No consume eventos ni llama a otros servidores.
 | 3.8 | Paginación | offset, 20 por defecto, tope 100 | sin paginar | Colecciones sin cota; las listas públicas de filtros no se paginan (decenas o pocos cientos) |
 | 3.9 | Concurrencia | bloqueo optimista `declared`, `version` obligatoria en los PATCH | último gana | Nadie pisa en silencio un precio ajeno, tampoco desde una pantalla vieja; `lockVersion` viaja como `version` en los eventos |
 | 3.9b | Auditoría | tiempos y autoría `declared` | solo en la base; ninguna | Requisito explícito: el panel muestra quién y cuándo. No sale a la tienda, al contrato M2M ni a los eventos |
+| 3.9b | Historial | sin `audit.history` | historial de precio y estado | El precio en una fecha lo conserva quien vende (pedidos copia el precio; `ProductUpdated` lo publica). Mismo criterio en marcas y categorías: solo queda el último cambio |
 | 3.10 | Visibilidad de `productImages` | `public` | privada con URL firmada | Material de catálogo pensado para verse y cachear; se acepta que la imagen de un borrador sea accesible por su URL (claves no secuenciales) |
+| 3.12 | Escritura condicional entre peticiones | `version` en el cuerpo de los PATCH, sin `If-Match` | `conditionalWrites` con ETag (412/428) | La edición sobre una pantalla vieja ya la frena la `version`; dos mecanismos darían dos códigos para el mismo conflicto |
+| 3.13 | Qué significa borrar | `physical` | `logical` | Un producto nunca se borra, se retira; solo se borran imágenes. Sin retención: lo retirado se conserva con sus imágenes porque lo referencian pedidos y el contrato M2M |
 
 **Otras decisiones con rationale**
 
@@ -187,6 +285,13 @@ No consume eventos ni llama a otros servidores.
   `catalog-admin` retira (terminal) y gestiona marcas y categorías (afectan a todo el catálogo).
 - **Errores canónicos aceptados** como contrato: `IDEMPOTENCY_KEY_IN_PROGRESS`,
   `IDEMPOTENCY_KEY_REUSED`, `CONCURRENT_MODIFICATION`, `INVALID_STATE_TRANSITION`.
+- **Orden de texto por punto de código** (contrato desde DSL 2.32), asumido por el diseñador en los
+  cuatro listados: el DSL no expresa un orden de diccionario, y si la tienda lo quiere lo resuelve el
+  front sobre la página.
+- **Columnas ordenables elegidas por pantalla**: la tienda ordena por nombre o precio; la gestión,
+  además, por sku y fechas. Ninguna es `personal`, y cada una tiene índice.
+- **Autoría como dato personal** retenida mientras viva la fila, por trazabilidad; ninguna fila se
+  purga.
 - **Identidad del llamante M2M no participa**: sin inquilinos, `orders` y `cart` ven lo mismo; la
   credencial decide si se puede preguntar, no qué se ve.
 
@@ -199,8 +304,8 @@ No consume eventos ni llama a otros servidores.
 `PRODUCT_PRICE_NOT_POSITIVE`, `IMAGE_LIMIT_REACHED`, `IMAGE_NOT_FOUND`, `MAIN_IMAGE_REQUIRED`,
 `LAST_IMAGE_OF_PUBLISHED_PRODUCT`, `BRAND_*`, `CATEGORY_*`, `CURRENCY_NOT_SUPPORTED`,
 `INVALID_PRICE_RANGE`, `IDEMPOTENCY_KEY_REQUIRED` y los canónicos), los eventos `ProductCreated` /
-`ProductUpdated` y su payload, las rutas publicadas —sobre todo las M2M—, los roles, los permisos y
-los scopes.
+`ProductUpdated` y su payload, las rutas publicadas —sobre todo las M2M—, los campos ordenables de
+cada listado (quitar uno es major), los roles, los permisos y los scopes.
 
 **Adaptable** sin romper a nadie: los límites del bucket (tamaño, formatos), el tope de 10 imágenes,
 el tamaño de página, las reglas internas de reordenación y los índices. El spec versiona por semver

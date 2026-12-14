@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- keel:version 0.1.4 -->
+<!-- keel:version 0.2.0 -->
 <!--
   Panel de servicio Keel — plantilla de forma fija.
   NO edites el markup, el CSS ni el JS al generar: copia este archivo tal cual y sustituye
@@ -132,6 +132,7 @@
   .gaps ul { margin: 6px 0 0; }
   footer { margin-top: 44px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--border); padding-top: 12px; }
   [hidden] { display: none !important; }
+  pre.mermaid { overflow-x: auto; margin: 0 0 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -188,10 +189,10 @@
 const KEEL = {
   "service": {
     "name": "catalog",
-    "version": "0.1.4",
+    "version": "0.2.0",
     "description": "Gestiona el catálogo comercial —productos con sus imágenes, marcas y categorías—, lo expone filtrable al público de la tienda, lo sirve a otros servidores por contrato y publica las altas y cambios de producto como eventos.",
     "domain": "commerce",
-    "generatedAt": "2026-09-29"
+    "generatedAt": "2026-12-14"
   },
   "links": [
     {
@@ -228,6 +229,11 @@ const KEEL = {
       "label": "Documento de diseño",
       "href": "DESIGN.md",
       "description": "Características y decisiones con su porqué."
+    },
+    {
+      "label": "Manual por actor",
+      "href": "MANUAL.md",
+      "description": "Quién puede hacer qué, por actor."
     }
   ],
   "gaps": [],
@@ -256,7 +262,7 @@ const KEEL = {
         ],
         [
           "Índices",
-          "10"
+          "15"
         ],
         [
           "Bloqueo optimista",
@@ -265,6 +271,10 @@ const KEEL = {
         [
           "Auditoría",
           "tiempos declared · autoría declared"
+        ],
+        [
+          "Borrado",
+          "Product: physical (se retira, no se borra) · sin retención"
         ]
       ]
     },
@@ -670,7 +680,8 @@ const KEEL = {
         "permissions": [
           "catalog:read"
         ]
-      }
+      },
+      "rules": []
     },
     {
       "name": "listBrands",
@@ -704,7 +715,15 @@ const KEEL = {
         "entity": "Brand",
         "list": false,
         "paginated": true,
-        "exclude": []
+        "exclude": [],
+        "sortable": [
+          "name",
+          "createdAt",
+          "updatedAt"
+        ],
+        "sort": [
+          "name:asc"
+        ]
       },
       "rules": [
         "Los filtros son acumulativos; los ausentes no restringen."
@@ -1003,7 +1022,8 @@ const KEEL = {
         "permissions": [
           "catalog:read"
         ]
-      }
+      },
+      "rules": []
     },
     {
       "name": "listCategories",
@@ -1037,7 +1057,15 @@ const KEEL = {
         "entity": "Category",
         "list": false,
         "paginated": true,
-        "exclude": []
+        "exclude": [],
+        "sortable": [
+          "name",
+          "createdAt",
+          "updatedAt"
+        ],
+        "sort": [
+          "name:asc"
+        ]
       },
       "rules": [
         "Los filtros son acumulativos; los ausentes no restringen."
@@ -1355,6 +1383,7 @@ const KEEL = {
       "rules": [
         "La petición no lleva cuerpo.",
         "La primera publicación fija firstPublishedAt; las siguientes lo conservan.",
+        "firstPublishedAt se fija, si es null, en la misma mutación que pasa el producto a active, antes de comprobar las invariantes de la entidad.",
         "Que la marca o la categoría del producto estén inactivas no impide publicarlo; la desactivación solo impide asignarlas a otro producto."
       ],
       "errors": [
@@ -1548,7 +1577,8 @@ const KEEL = {
         "permissions": [
           "catalog:read"
         ]
-      }
+      },
+      "rules": []
     },
     {
       "name": "searchProducts",
@@ -1612,7 +1642,17 @@ const KEEL = {
         "entity": "Product",
         "list": false,
         "paginated": true,
-        "exclude": []
+        "exclude": [],
+        "sortable": [
+          "name",
+          "sku",
+          "price.amount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "sort": [
+          "name:asc"
+        ]
       },
       "rules": [
         "Los filtros son acumulativos; los ausentes no restringen.",
@@ -1990,6 +2030,13 @@ const KEEL = {
           "category.createdBy",
           "category.updatedBy",
           "category.lockVersion"
+        ],
+        "sortable": [
+          "name",
+          "price.amount"
+        ],
+        "sort": [
+          "name:asc"
         ]
       },
       "rules": [
@@ -2495,7 +2542,8 @@ const KEEL = {
             "type": "string",
             "list": false,
             "flags": [
-              "generado"
+              "generado",
+              "personal"
             ]
           },
           {
@@ -2503,11 +2551,13 @@ const KEEL = {
             "type": "string",
             "list": false,
             "flags": [
-              "generado"
+              "generado",
+              "personal"
             ]
           }
         ],
-        "relations": []
+        "relations": [],
+        "invariants": []
       },
       {
         "name": "Category",
@@ -2579,7 +2629,8 @@ const KEEL = {
             "type": "string",
             "list": false,
             "flags": [
-              "generado"
+              "generado",
+              "personal"
             ]
           },
           {
@@ -2587,11 +2638,13 @@ const KEEL = {
             "type": "string",
             "list": false,
             "flags": [
-              "generado"
+              "generado",
+              "personal"
             ]
           }
         ],
-        "relations": []
+        "relations": [],
+        "invariants": []
       },
       {
         "name": "Product",
@@ -2688,7 +2741,8 @@ const KEEL = {
             "type": "string",
             "list": false,
             "flags": [
-              "generado"
+              "generado",
+              "personal"
             ]
           },
           {
@@ -2696,7 +2750,8 @@ const KEEL = {
             "type": "string",
             "list": false,
             "flags": [
-              "generado"
+              "generado",
+              "personal"
             ]
           }
         ],
@@ -2732,15 +2787,16 @@ const KEEL = {
           }
         },
         "invariants": [
-          "Un producto en estado active tiene al menos una imagen.",
           "Un producto con al menos una imagen tiene exactamente una imagen marcada como main.",
           "Un producto tiene como mucho 10 imágenes.",
           "Las posiciones de las imágenes de un producto son exactamente 0..n-1, sin huecos ni repeticiones, siendo n el número de imágenes.",
           "La currency de price es la moneda del catálogo, un parámetro de despliegue único para todo el servicio.",
-          "Un producto en estado active tiene price.amount mayor que cero.",
           "Un producto retired no admite cambios de datos ni de imágenes.",
           "El sku de un producto con firstPublishedAt no se modifica nunca.",
-          "La lockVersion de Product sube con cualquier cambio del agregado, también cuando solo cambian sus imágenes."
+          "La lockVersion de Product sube con cualquier cambio del agregado, también cuando solo cambian sus imágenes.",
+          "check: {\"requires\": \"images\", \"when\": {\"field\": \"status\", \"in\": [\"active\"]}}",
+          "check: {\"field\": \"price.amount\", \"op\": \"gt\", \"value\": 0, \"when\": {\"field\": \"status\", \"in\": [\"active\"]}}",
+          "check: {\"requires\": \"firstPublishedAt\", \"when\": {\"field\": \"status\", \"in\": [\"active\"]}}"
         ]
       },
       {
@@ -2799,7 +2855,8 @@ const KEEL = {
             "entity": "Product",
             "cardinality": "many-to-one"
           }
-        ]
+        ],
+        "invariants": []
       }
     ],
     "aggregates": [
@@ -2855,7 +2912,19 @@ const KEEL = {
         "detail": "imageId: uuid, file: file, altText: string, position: int, main: boolean",
         "description": "Proyección de una imagen de producto tal como viaja en los eventos, sin identidad fuera de su producto."
       }
-    ]
+    ],
+    "diagrams": {
+      "domain": "classDiagram\n  direction LR\n  namespace ProductAggregate {\n    class Product {\n      <<raíz>>\n      id: uuid · id, generado\n      sku: SKU · clave natural, único, requerido\n      name: string · requerido\n      description: text\n      price: Money · requerido\n      status: ProductStatus · requerido, default draft\n      firstPublishedAt: timestamp\n      lockVersion: int · generado\n      createdAt: timestamp · generado\n      updatedAt: timestamp · generado\n      createdBy: string · personal, generado\n      updatedBy: string · personal, generado\n    }\n    class ProductImage {\n      id: uuid · id, generado\n      file: file · requerido\n      altText: string\n      position: int · requerido\n      main: boolean · requerido, default false\n    }\n  }\n  namespace BrandAggregate {\n    class Brand {\n      <<raíz>>\n      id: uuid · id, generado\n      name: string · clave natural, único, requerido\n      description: text\n      active: boolean · requerido, default true\n      lockVersion: int · generado\n      createdAt: timestamp · generado\n      updatedAt: timestamp · generado\n      createdBy: string · personal, generado\n      updatedBy: string · personal, generado\n    }\n  }\n  namespace CategoryAggregate {\n    class Category {\n      <<raíz>>\n      id: uuid · id, generado\n      name: string · clave natural, único, requerido\n      description: text\n      active: boolean · requerido, default true\n      lockVersion: int · generado\n      createdAt: timestamp · generado\n      updatedAt: timestamp · generado\n      createdBy: string · personal, generado\n      updatedBy: string · personal, generado\n    }\n  }\n  class Money {\n    <<value object>>\n    amount: decimal · requerido\n    currency: string · requerido\n  }\n  class ProductStatus {\n    <<enumeration>>\n    draft\n    active\n    retired\n  }\n  Product \"*\" ..> \"1\" Brand : brand\n  Product \"*\" ..> \"1\" Category : category\n  Product \"1\" *-- \"*\" ProductImage : images\n  ProductImage \"*\" --> \"1\" Product : product\n  note for Product \"checks: requires images · when field=status in=active | field price.amount · op gt · value 0 · when field=status in=active | requires firstPublishedAt · when field=status in=active\"",
+      "notes": [],
+      "lifecycles": [
+        {
+          "entity": "Product",
+          "field": "status",
+          "diagram": "stateDiagram-v2\n  [*] --> draft\n  draft --> active : publishProduct\n  draft --> retired : retireProduct\n  active --> draft : unpublishProduct\n  active --> retired : retireProduct\n  retired --> [*]",
+          "findings": []
+        }
+      ]
+    }
   }
 };
 
@@ -3153,9 +3222,32 @@ const KEEL = {
 
   // -- dominio --------------------------------------------------------------
   var dom = KEEL.domain;
-  if (dom && (has(dom.entities) || has(dom.aggregates) || has(dom.types))) {
+  if (dom && (dom.diagrams || has(dom.entities) || has(dom.aggregates) || has(dom.types))) {
     document.getElementById('domain-wrap').hidden = false;
     var dh = document.getElementById('domain');
+    if (dom.diagrams && (dom.diagrams.domain || has(dom.diagrams.lifecycles))) {
+      // El texto Mermaid es la salida de `keel describe --diagram`, copiada sin tocar. Sin red se queda como texto,
+      // que también se lee; con red lo pinta Mermaid, fijado por versión como los visores (nunca `latest`).
+      var charts = [];
+      var chart = function (title, source, notes) {
+        var pre = txt('pre', source, 'mermaid');
+        charts.push(pre);
+        dh.appendChild(section(title, el('div', {}, [pre, has(notes) ? ul(notes) : null])));
+      };
+      dh.appendChild(txt('h3', 'Diagramas'));
+      if (dom.diagrams.domain) chart('Dominio', dom.diagrams.domain, dom.diagrams.notes);
+      (dom.diagrams.lifecycles || []).forEach(function (l) {
+        chart('Ciclo de vida de ' + l.entity + ' (' + l.field + ')', l.diagram, l.findings);
+      });
+      var mjs = document.createElement('script');
+      mjs.src = 'https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js';
+      mjs.onload = function () {
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        window.mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'neutral', securityLevel: 'strict' });
+        window.mermaid.run({ nodes: charts });
+      };
+      document.head.appendChild(mjs);
+    }
     if (has(dom.aggregates)) {
       dh.appendChild(txt('h3', 'Agregados'));
       dh.appendChild(table(['Agregado', 'Raíz', 'Entidades internas', 'Descripción'],

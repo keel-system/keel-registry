@@ -1,7 +1,7 @@
 # catalog — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/catalog v0.1.4. Contrato de validación para la fase de generación.
+> specs/catalog v0.2.0. Contrato de validación para la fase de generación.
 
 ## Convenciones de determinación
 
@@ -27,9 +27,16 @@
   sku). El filtro `name` casa por contenido ignorando mayúsculas y acentos (`match: contains`,
   `compare: ignore-case-accents`); el filtro `sku` de gestión casa por prefijo sin distinguir
   mayúsculas.
-- **Orden por nombre**: `name` ascendente con desempate por `id`. El orden relativo entre nombres que
-  solo difieren en mayúsculas o acentos **no** es contrato; los escenarios usan nombres sin esa
-  ambigüedad (todos con inicial mayúscula y sin acento en la primera letra distinta).
+- **Orden por nombre**: `name` ascendente con desempate por `id`. El texto se ordena por **punto de
+  código** (contrato del cable): `Z` antes que `a`, y `z` antes que `á`. Los escenarios usan nombres
+  con inicial mayúscula y sin acento en la primera letra distinta, así que el orden afirmado es el mismo
+  por punto de código que alfabético.
+- **Orden pedido por el cliente** (`sortable`): `?sort=campo` o `?sort=campo,asc|desc` **sustituye**
+  al orden por defecto; el `id` desempata siempre. Solo valen los campos declarados en `sortable` de
+  cada listado —`listBrands` y `listCategories`: `name, createdAt, updatedAt`; `searchProducts`:
+  `name, sku, price.amount, createdAt, updatedAt`; `searchPublishedProducts`: `name, price.amount`—.
+  Un campo fuera de la lista o una dirección ilegible → `400 VALIDATION_ERROR`. El texto se ordena por
+  punto de código. Los escenarios no ordenan por instantes: dos altas seguidas pueden empatar.
 - **Imágenes**: dentro de un producto viajan siempre ordenadas por `position` ascendente. Cada imagen
   lleva `id`, `file`, `altText`, `position`, `main` y `productId` (el id de su producto). En las
   respuestas HTTP `file` es una **URL absoluta** (bucket `public`); en los eventos es la **key** del
@@ -48,8 +55,8 @@
   escritura confirmada sube la `lockVersion` de su raíz (en Product, también las de imágenes); un
   cambio nulo no la sube.
 - **Paginación** (sobre canónico): `{ items, page, size, totalElements, totalPages }`, `page` base 0,
-  `size` por defecto 20, tope 100 (un `size` mayor se recorta a 100). Página vacía: `items: []`,
-  `totalElements: 0`, `totalPages: 0`.
+  `size` por defecto 20, tope 100 (un `size` mayor se recorta a 100). Página vacía o fuera de rango:
+  `items: []`, `totalElements: 0`, `totalPages: 0`.
 - **Eventos**: envoltura Keel `{ metadata, data }` en el canal `productEvents`. Los escenarios
   afirman `metadata.eventType` y el `data` completo; `metadata.eventId` y `occurredAt` se verifican
   por forma. El `data` de `ProductCreated` y `ProductUpdated` tiene siempre los mismos diez campos:
@@ -207,6 +214,8 @@ Transversales: el outbox (FL-EVT-001, FL-EVT-002) y CORS (FL-SEC-001).
 5. `?size=500` responde con `size: 100` y las 21 marcas.
 6. `?active=false` trae solo `Marca 02`; `?name=rca 1` trae `Marca 10` … `Marca 19` en orden.
 7. `?name=Inexistente` trae la página vacía canónica: `items: []`, `totalElements: 0`, `totalPages: 0`.
+8. `?sort=name,desc` trae `Marca 21` … `Marca 02` en ese orden; con `&page=1`, solo `Marca 01`.
+9. `?sort=lockVersion` → `400 VALIDATION_ERROR` (no está en `sortable`); `?sort=name,up` → `400 VALIDATION_ERROR`.
 
 ### FL-BRD-040: autorización de la gestión de marcas
 
@@ -312,6 +321,8 @@ Transversales: el outbox (FL-EVT-001, FL-EVT-002) y CORS (FL-SEC-001).
 2. `?active=true` trae `Calzado`, `Hogar`; `?name=calz` trae `Calzado`.
 3. `?page=1` trae `items: []`, `totalElements: 0`, `totalPages: 0`, `page: 1`, `size: 20`.
 4. `?size=1` trae solo `Calzado` con `totalPages: 3`; `?size=1&page=1` trae `Deporte`.
+5. `?sort=name,desc` trae `Hogar`, `Deporte`, `Calzado`.
+6. `?sort=active` → `400 VALIDATION_ERROR` (no está en `sortable`).
 
 ---
 
@@ -525,7 +536,10 @@ imagen, publicado con `publishProduct`). Canal purgado.
 8. `?minPrice=30&maxPrice=10` → `400 INVALID_PRICE_RANGE`.
 9. `?minPrice=1.234` → `400 VALIDATION_ERROR`.
 10. `?size=2` → `Alfa`, `Beta`, `totalPages: 2`; `?size=2&page=1` → `Gama`; `?size=1000` → `size: 100`.
-11. Sin credencial → `401 UNAUTHENTICATED`.
+11. `?sort=price.amount,desc` → `Gama`, `Beta`, `Alfa`; `?sort=sku,desc` → `Gama`, `Beta`, `Alfa`;
+    `?sort=price.amount&status=draft` → `Alfa`.
+12. `?sort=status` → `400 VALIDATION_ERROR` (no está en `sortable`).
+13. Sin credencial → `401 UNAUTHENTICATED`.
 
 ### FL-PRD-040: autorización de la gestión de productos
 
@@ -698,7 +712,11 @@ retira.
 9. `?size=2` → 2 elementos, `totalPages: 2`; `?size=2&page=1` → `Cojín`; `?size=2&page=9` → `items: []`,
    `page: 9`, `size: 2`; `?size=500` → `size: 100`.
 10. `?name=zzz` → página vacía canónica (`items: []`, `totalElements: 0`, `totalPages: 0`).
-11. **Coste**: la página completa (3 productos con marca y categoría anidadas) no cuesta más trabajo
+11. `?sort=price.amount` → `Cojín`, `Alta Bota`, `Bota Trail`; `?sort=price.amount,desc&size=2` →
+    `Bota Trail`, `Alta Bota`, `totalPages: 2`; `?sort=name,desc` → `Cojín`, `Bota Trail`, `Alta Bota`.
+12. `?sort=sku` y `?sort=createdAt` → `400 VALIDATION_ERROR`: la tienda solo ordena por `name` y
+    `price.amount`.
+13. **Coste**: la página completa (3 productos con marca y categoría anidadas) no cuesta más trabajo
     de almacén que `?size=2`: el trabajo de la operación no crece con el tamaño de la página.
 
 **Notas de determinación**: ningún par de nombres del Given difiere solo en mayúsculas o acentos, así

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: catalog
-  version: 0.1.4
+  version: 0.2.0
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -80,10 +80,9 @@ paths:
               schema:
                 type: string
         '400':
-          description: '`VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
-
-            `IDEMPOTENCY_KEY_REQUIRED` — La petición no trae la cabecera Idempotency-Key; sin ella el servicio no
-            puede garantizar que un reintento no repita el efecto.'
+          description: |-
+            `VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
+            `IDEMPOTENCY_KEY_REQUIRED` — La petición no trae la cabecera Idempotency-Key; sin ella el servicio no puede garantizar que un reintento no repita el efecto.
           content:
             application/json:
               schema:
@@ -146,16 +145,11 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`BRAND_NAME_ALREADY_EXISTS` — Ya existe una marca con ese nombre, sin distinguir mayúsculas
-            ni acentos.
-
-            `IDEMPOTENCY_KEY_IN_PROGRESS` — Otra petición con la misma Idempotency-Key está en curso; reintentar
-            más tarde.
-
+          description: |-
+            `BRAND_NAME_ALREADY_EXISTS` — Ya existe una marca con ese nombre, sin distinguir mayúsculas ni acentos.
+            `IDEMPOTENCY_KEY_IN_PROGRESS` — Otra petición con la misma Idempotency-Key está en curso; reintentar más tarde.
             `IDEMPOTENCY_KEY_REUSED` — La Idempotency-Key ya se usó con un cuerpo distinto.
-
-            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y
-            reintenta con la versión nueva.'
+            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y reintenta con la versión nueva.
           content:
             application/json:
               schema:
@@ -217,8 +211,7 @@ paths:
       summary: Lista las marcas para la gestión, activas e inactivas.
       tags:
       - Marcas — gestión
-      description: |-
-        - Los filtros son acumulativos; los ausentes no restringen.
+      description: '- Los filtros son acumulativos; los ausentes no restringen.'
       parameters:
       - name: active
         in: query
@@ -232,6 +225,29 @@ paths:
           type: string
           maxLength: 80
         description: Casa por `contains`, comparación `ignore-case-accents`.
+      - name: sort
+        in: query
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - name
+            - name,asc
+            - name,desc
+            - createdAt
+            - createdAt,asc
+            - createdAt,desc
+            - updatedAt
+            - updatedAt,asc
+            - updatedAt,desc
+        description: 'Orden pedido por el cliente: `campo` (ascendente) o `campo,asc|desc`, repetido para varios
+          campos. Sustituye al orden por defecto (`name` ascendente); el `id` desempata siempre. Solo valen `name`,
+          `createdAt`, `updatedAt`; cualquier otro, una dirección ilegible o el mismo campo dos veces es `400 VALIDATION_ERROR`.
+          El texto se ordena por punto de código.'
       - name: page
         in: query
         required: false
@@ -245,7 +261,8 @@ paths:
         schema:
           type: integer
           default: 20
-        description: Tamaño de página; un valor mayor que 100 se recorta a 100 y uno menor que 1 se sustituye por 20.
+        description: Tamaño de página; un valor mayor que 100 se recorta a 100 y uno menor que 1 se sustituye por
+          20.
       responses:
         '200':
           description: Operación completada.
@@ -412,10 +429,9 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`CONCURRENT_MODIFICATION` — La version enviada no es la lockVersion actual: otro cambio
-            se confirmó después de que el gestor leyera el recurso.
-
-            `BRAND_NAME_ALREADY_EXISTS` — Otra marca ya tiene ese nombre, sin distinguir mayúsculas ni acentos.'
+          description: |-
+            `CONCURRENT_MODIFICATION` — La version enviada no es la lockVersion actual: otro cambio se confirmó después de que el gestor leyera el recurso.
+            `BRAND_NAME_ALREADY_EXISTS` — Otra marca ya tiene ese nombre, sin distinguir mayúsculas ni acentos.
           content:
             application/json:
               schema:
@@ -649,8 +665,7 @@ paths:
       summary: Vuelve a activar una marca desactivada.
       tags:
       - Marcas — gestión
-      description: |-
-        - Reactivar una marca ya activa no es un error; se responde con la marca sin cambios.
+      description: '- Reactivar una marca ya activa no es un error; se responde con la marca sin cambios.'
       parameters:
       - name: id
         in: path
@@ -797,10 +812,9 @@ paths:
               schema:
                 type: string
         '400':
-          description: '`VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
-
-            `IDEMPOTENCY_KEY_REQUIRED` — La petición no trae la cabecera Idempotency-Key; sin ella el servicio no
-            puede garantizar que un reintento no repita el efecto.'
+          description: |-
+            `VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
+            `IDEMPOTENCY_KEY_REQUIRED` — La petición no trae la cabecera Idempotency-Key; sin ella el servicio no puede garantizar que un reintento no repita el efecto.
           content:
             application/json:
               schema:
@@ -863,16 +877,11 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`CATEGORY_NAME_ALREADY_EXISTS` — Ya existe una categoría con ese nombre, sin distinguir
-            mayúsculas ni acentos.
-
-            `IDEMPOTENCY_KEY_IN_PROGRESS` — Otra petición con la misma Idempotency-Key está en curso; reintentar
-            más tarde.
-
+          description: |-
+            `CATEGORY_NAME_ALREADY_EXISTS` — Ya existe una categoría con ese nombre, sin distinguir mayúsculas ni acentos.
+            `IDEMPOTENCY_KEY_IN_PROGRESS` — Otra petición con la misma Idempotency-Key está en curso; reintentar más tarde.
             `IDEMPOTENCY_KEY_REUSED` — La Idempotency-Key ya se usó con un cuerpo distinto.
-
-            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y
-            reintenta con la versión nueva.'
+            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y reintenta con la versión nueva.
           content:
             application/json:
               schema:
@@ -934,8 +943,7 @@ paths:
       summary: Lista las categorías para la gestión, activas e inactivas.
       tags:
       - Categorías — gestión
-      description: |-
-        - Los filtros son acumulativos; los ausentes no restringen.
+      description: '- Los filtros son acumulativos; los ausentes no restringen.'
       parameters:
       - name: active
         in: query
@@ -949,6 +957,29 @@ paths:
           type: string
           maxLength: 80
         description: Casa por `contains`, comparación `ignore-case-accents`.
+      - name: sort
+        in: query
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - name
+            - name,asc
+            - name,desc
+            - createdAt
+            - createdAt,asc
+            - createdAt,desc
+            - updatedAt
+            - updatedAt,asc
+            - updatedAt,desc
+        description: 'Orden pedido por el cliente: `campo` (ascendente) o `campo,asc|desc`, repetido para varios
+          campos. Sustituye al orden por defecto (`name` ascendente); el `id` desempata siempre. Solo valen `name`,
+          `createdAt`, `updatedAt`; cualquier otro, una dirección ilegible o el mismo campo dos veces es `400 VALIDATION_ERROR`.
+          El texto se ordena por punto de código.'
       - name: page
         in: query
         required: false
@@ -962,7 +993,8 @@ paths:
         schema:
           type: integer
           default: 20
-        description: Tamaño de página; un valor mayor que 100 se recorta a 100 y uno menor que 1 se sustituye por 20.
+        description: Tamaño de página; un valor mayor que 100 se recorta a 100 y uno menor que 1 se sustituye por
+          20.
       responses:
         '200':
           description: Operación completada.
@@ -1129,10 +1161,9 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`CONCURRENT_MODIFICATION` — La version enviada no es la lockVersion actual: otro cambio
-            se confirmó después de que el gestor leyera el recurso.
-
-            `CATEGORY_NAME_ALREADY_EXISTS` — Otra categoría ya tiene ese nombre, sin distinguir mayúsculas ni acentos.'
+          description: |-
+            `CONCURRENT_MODIFICATION` — La version enviada no es la lockVersion actual: otro cambio se confirmó después de que el gestor leyera el recurso.
+            `CATEGORY_NAME_ALREADY_EXISTS` — Otra categoría ya tiene ese nombre, sin distinguir mayúsculas ni acentos.
           content:
             application/json:
               schema:
@@ -1366,8 +1397,7 @@ paths:
       summary: Vuelve a activar una categoría desactivada.
       tags:
       - Categorías — gestión
-      description: |-
-        - Reactivar una categoría ya activa no es un error; se responde con la categoría sin cambios.
+      description: '- Reactivar una categoría ya activa no es un error; se responde con la categoría sin cambios.'
       parameters:
       - name: id
         in: path
@@ -1518,10 +1548,9 @@ paths:
               schema:
                 type: string
         '400':
-          description: '`VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
-
-            `IDEMPOTENCY_KEY_REQUIRED` — La petición no trae la cabecera Idempotency-Key; sin ella el servicio no
-            puede garantizar que un reintento no repita el efecto.'
+          description: |-
+            `VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
+            `IDEMPOTENCY_KEY_REQUIRED` — La petición no trae la cabecera Idempotency-Key; sin ella el servicio no puede garantizar que un reintento no repita el efecto.
           content:
             application/json:
               schema:
@@ -1584,15 +1613,11 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`PRODUCT_SKU_ALREADY_EXISTS` — Ya existe un producto con ese sku.
-
-            `IDEMPOTENCY_KEY_IN_PROGRESS` — Otra petición con la misma Idempotency-Key está en curso; reintentar
-            más tarde.
-
+          description: |-
+            `PRODUCT_SKU_ALREADY_EXISTS` — Ya existe un producto con ese sku.
+            `IDEMPOTENCY_KEY_IN_PROGRESS` — Otra petición con la misma Idempotency-Key está en curso; reintentar más tarde.
             `IDEMPOTENCY_KEY_REUSED` — La Idempotency-Key ya se usó con un cuerpo distinto.
-
-            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y
-            reintenta con la versión nueva.'
+            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y reintenta con la versión nueva.
           content:
             application/json:
               schema:
@@ -1641,18 +1666,14 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '422':
-          description: '`CURRENCY_NOT_SUPPORTED` — La currency del price no es la moneda del catálogo; el servicio
-            opera en una sola moneda y no convierte.
-
-            `BRAND_REFERENCE_NOT_FOUND` — El brandId indicado no existe. Es distinto de BRAND_NOT_FOUND: aquí la
-            marca es un dato de la petición, no el recurso pedido.
-
+          description: |-
+            `CURRENCY_NOT_SUPPORTED` — La currency del price no es la moneda del catálogo; el servicio opera en una sola moneda y no convierte.
+            `BRAND_REFERENCE_NOT_FOUND` — El brandId indicado no existe. Es distinto de BRAND_NOT_FOUND: aquí la marca es un dato de la petición, no el recurso pedido.
             `BRAND_INACTIVE` — La marca indicada está inactiva y no admite productos nuevos.
+            `CATEGORY_REFERENCE_NOT_FOUND` — El categoryId indicado no existe. Es distinto de CATEGORY_NOT_FOUND: aquí la categoría es un dato de la petición, no el recurso pedido.
+            `CATEGORY_INACTIVE` — La categoría indicada está inactiva y no admite productos nuevos.
 
-            `CATEGORY_REFERENCE_NOT_FOUND` — El categoryId indicado no existe. Es distinto de CATEGORY_NOT_FOUND:
-            aquí la categoría es un dato de la petición, no el recurso pedido.
-
-            `CATEGORY_INACTIVE` — La categoría indicada está inactiva y no admite productos nuevos.'
+            `INVARIANT_VIOLATED` — Una mutación dejaría el producto fuera de una invariante declarada (un producto active sin imágenes, con price.amount no mayor que cero o sin firstPublishedAt); no se escribe nada. Red de seguridad detrás de los 409 de negocio de la operación.
           content:
             application/json:
               schema:
@@ -1712,6 +1733,16 @@ paths:
                     error: Unprocessable Content
                     code: CATEGORY_INACTIVE
                     message: La categoría indicada está inactiva y no admite productos nuevos.
+                    details: null
+                    correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
+                INVARIANT_VIOLATED: &id001
+                  summary: Una mutación dejaría el producto fuera de una invariante declarada.
+                  value:
+                    timestamp: '2026-03-14T09:21:07.482Z'
+                    status: 422
+                    error: Unprocessable Content
+                    code: INVARIANT_VIOLATED
+                    message: Un producto active tiene al menos una imagen.
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
       security:
@@ -1780,6 +1811,35 @@ paths:
           type: number
           minimum: 0
           multipleOf: 0.01
+      - name: sort
+        in: query
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - name
+            - name,asc
+            - name,desc
+            - sku
+            - sku,asc
+            - sku,desc
+            - price.amount
+            - price.amount,asc
+            - price.amount,desc
+            - createdAt
+            - createdAt,asc
+            - createdAt,desc
+            - updatedAt
+            - updatedAt,asc
+            - updatedAt,desc
+        description: 'Orden pedido por el cliente: `campo` (ascendente) o `campo,asc|desc`, repetido para varios
+          campos. Sustituye al orden por defecto (`name` ascendente); el `id` desempata siempre. Solo valen `name`,
+          `sku`, `price.amount`, `createdAt`, `updatedAt`; cualquier otro, una dirección ilegible o el mismo campo
+          dos veces es `400 VALIDATION_ERROR`. El texto se ordena por punto de código.'
       - name: page
         in: query
         required: false
@@ -1793,7 +1853,8 @@ paths:
         schema:
           type: integer
           default: 20
-        description: Tamaño de página; un valor mayor que 100 se recorta a 100 y uno menor que 1 se sustituye por 20.
+        description: Tamaño de página; un valor mayor que 100 se recorta a 100 y uno menor que 1 se sustituye por
+          20.
       responses:
         '200':
           description: Operación completada.
@@ -1802,9 +1863,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/PagedProduct'
         '400':
-          description: '`VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
-
-            `INVALID_PRICE_RANGE` — minPrice es mayor que maxPrice.'
+          description: |-
+            `VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
+            `INVALID_PRICE_RANGE` — minPrice es mayor que maxPrice.
           content:
             application/json:
               schema:
@@ -1977,17 +2038,12 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`PRODUCT_RETIRED` — El producto está retirado y ya no admite cambios.
-
-            `CONCURRENT_MODIFICATION` — La version enviada no es la lockVersion actual: otro cambio se confirmó
-            después de que el gestor leyera el recurso.
-
-            `PRODUCT_SKU_IMMUTABLE` — Se pide un sku distinto del actual y el producto ya se publicó alguna vez;
-            desde entonces es la referencia estable con la que otros servidores lo conocen.
-
+          description: |-
+            `PRODUCT_RETIRED` — El producto está retirado y ya no admite cambios.
+            `CONCURRENT_MODIFICATION` — La version enviada no es la lockVersion actual: otro cambio se confirmó después de que el gestor leyera el recurso.
+            `PRODUCT_SKU_IMMUTABLE` — Se pide un sku distinto del actual y el producto ya se publicó alguna vez; desde entonces es la referencia estable con la que otros servidores lo conocen.
             `PRODUCT_SKU_ALREADY_EXISTS` — Otro producto ya tiene el sku pedido.
-
-            `PRODUCT_PRICE_NOT_POSITIVE` — El producto está publicado y el nuevo price.amount no es mayor que cero.'
+            `PRODUCT_PRICE_NOT_POSITIVE` — El producto está publicado y el nuevo price.amount no es mayor que cero.
           content:
             application/json:
               schema:
@@ -2048,16 +2104,14 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '422':
-          description: '`CURRENCY_NOT_SUPPORTED` — La currency del price no es la moneda del catálogo; el servicio
-            opera en una sola moneda y no convierte.
-
+          description: |-
+            `CURRENCY_NOT_SUPPORTED` — La currency del price no es la moneda del catálogo; el servicio opera en una sola moneda y no convierte.
             `BRAND_REFERENCE_NOT_FOUND` — El brandId indicado no existe.
-
             `BRAND_INACTIVE` — Se asigna una marca distinta de la actual y está inactiva.
-
             `CATEGORY_REFERENCE_NOT_FOUND` — El categoryId indicado no existe.
+            `CATEGORY_INACTIVE` — Se asigna una categoría distinta de la actual y está inactiva.
 
-            `CATEGORY_INACTIVE` — Se asigna una categoría distinta de la actual y está inactiva.'
+            `INVARIANT_VIOLATED` — Una mutación dejaría el producto fuera de una invariante declarada (un producto active sin imágenes, con price.amount no mayor que cero o sin firstPublishedAt); no se escribe nada. Red de seguridad detrás de los 409 de negocio de la operación.
           content:
             application/json:
               schema:
@@ -2115,6 +2169,7 @@ paths:
                     message: Se asigna una categoría distinta de la actual y está inactiva.
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
+                INVARIANT_VIOLATED: *id001
       security:
       - userAuth: []
       x-keel-permissions:
@@ -2299,15 +2354,11 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`INVALID_STATE_TRANSITION` — El producto no está en draft (ya está active, o está retired).
-
+          description: |-
+            `INVALID_STATE_TRANSITION` — El producto no está en draft (ya está active, o está retired).
             `PRODUCT_HAS_NO_IMAGES` — El producto no tiene ninguna imagen y no puede publicarse.
-
-            `PRODUCT_PRICE_NOT_POSITIVE` — El precio que ya tiene el producto no es mayor que cero, así que no puede
-            publicarse.
-
-            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y
-            reintenta con la versión nueva.'
+            `PRODUCT_PRICE_NOT_POSITIVE` — El precio que ya tiene el producto no es mayor que cero, así que no puede publicarse.
+            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y reintenta con la versión nueva.
           content:
             application/json:
               schema:
@@ -2355,6 +2406,16 @@ paths:
                       con la versión nueva.
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
+        '422':
+          description: '`INVARIANT_VIOLATED` — Una mutación dejaría el producto fuera de una invariante declarada
+            (un producto active sin imágenes, con price.amount no mayor que cero o sin firstPublishedAt); no se
+            escribe nada. Red de seguridad detrás de los 409 de negocio de la operación.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                INVARIANT_VIOLATED: *id001
       security:
       - userAuth: []
       x-keel-permissions:
@@ -2457,10 +2518,9 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`INVALID_STATE_TRANSITION` — El producto no está active (está en draft o retired).
-
-            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y
-            reintenta con la versión nueva.'
+          description: |-
+            `INVALID_STATE_TRANSITION` — El producto no está active (está en draft o retired).
+            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y reintenta con la versión nueva.
           content:
             application/json:
               schema:
@@ -2488,6 +2548,16 @@ paths:
                       con la versión nueva.
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
+        '422':
+          description: '`INVARIANT_VIOLATED` — Una mutación dejaría el producto fuera de una invariante declarada
+            (un producto active sin imágenes, con price.amount no mayor que cero o sin firstPublishedAt); no se
+            escribe nada. Red de seguridad detrás de los 409 de negocio de la operación.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                INVARIANT_VIOLATED: *id001
       security:
       - userAuth: []
       x-keel-permissions:
@@ -2591,10 +2661,9 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`INVALID_STATE_TRANSITION` — El producto ya está retired.
-
-            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y
-            reintenta con la versión nueva.'
+          description: |-
+            `INVALID_STATE_TRANSITION` — El producto ya está retired.
+            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y reintenta con la versión nueva.
           content:
             application/json:
               schema:
@@ -2622,6 +2691,16 @@ paths:
                       con la versión nueva.
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
+        '422':
+          description: '`INVARIANT_VIOLATED` — Una mutación dejaría el producto fuera de una invariante declarada
+            (un producto active sin imágenes, con price.amount no mayor que cero o sin firstPublishedAt); no se
+            escribe nada. Red de seguridad detrás de los 409 de negocio de la operación.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                INVARIANT_VIOLATED: *id001
       security:
       - userAuth: []
       x-keel-permissions:
@@ -2679,10 +2758,9 @@ paths:
               schema:
                 type: string
         '400':
-          description: '`VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
-
-            `IDEMPOTENCY_KEY_REQUIRED` — La petición no trae la cabecera Idempotency-Key; sin ella el servicio no
-            puede garantizar que un reintento no repita el efecto.'
+          description: |-
+            `VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
+            `IDEMPOTENCY_KEY_REQUIRED` — La petición no trae la cabecera Idempotency-Key; sin ella el servicio no puede garantizar que un reintento no repita el efecto.
           content:
             application/json:
               schema:
@@ -2762,17 +2840,12 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`PRODUCT_RETIRED` — El producto está retirado y ya no admite cambios.
-
+          description: |-
+            `PRODUCT_RETIRED` — El producto está retirado y ya no admite cambios.
             `IMAGE_LIMIT_REACHED` — El producto ya tiene 10 imágenes.
-
-            `CONCURRENT_MODIFICATION` — Otra escritura sobre el mismo producto se confirmó durante el alta (p. ej.
-            otra imagen subida a la vez).
-
-            `IDEMPOTENCY_KEY_IN_PROGRESS` — Otra petición con la misma Idempotency-Key está en curso; reintentar
-            más tarde.
-
-            `IDEMPOTENCY_KEY_REUSED` — La Idempotency-Key ya se usó con un cuerpo distinto.'
+            `CONCURRENT_MODIFICATION` — Otra escritura sobre el mismo producto se confirmó durante el alta (p. ej. otra imagen subida a la vez).
+            `IDEMPOTENCY_KEY_IN_PROGRESS` — Otra petición con la misma Idempotency-Key está en curso; reintentar más tarde.
+            `IDEMPOTENCY_KEY_REUSED` — La Idempotency-Key ya se usó con un cuerpo distinto.
           content:
             application/json:
               schema:
@@ -2867,6 +2940,16 @@ paths:
                       coincide con el tipo declarado.
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
+        '422':
+          description: '`INVARIANT_VIOLATED` — Una mutación dejaría el producto fuera de una invariante declarada
+            (un producto active sin imágenes, con price.amount no mayor que cero o sin firstPublishedAt); no se
+            escribe nada. Red de seguridad detrás de los 409 de negocio de la operación.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                INVARIANT_VIOLATED: *id001
       security:
       - userAuth: []
       x-keel-permissions:
@@ -2969,9 +3052,9 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '404':
-          description: '`PRODUCT_NOT_FOUND` — No existe un producto con ese id.
-
-            `IMAGE_NOT_FOUND` — El producto no tiene ninguna imagen con ese id.'
+          description: |-
+            `PRODUCT_NOT_FOUND` — No existe un producto con ese id.
+            `IMAGE_NOT_FOUND` — El producto no tiene ninguna imagen con ese id.
           content:
             application/json:
               schema:
@@ -2998,13 +3081,10 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`PRODUCT_RETIRED` — El producto está retirado y ya no admite cambios.
-
-            `CONCURRENT_MODIFICATION` — La version enviada no es la lockVersion actual: otro cambio se confirmó
-            después de que el gestor leyera el recurso.
-
-            `MAIN_IMAGE_REQUIRED` — Se pide main a false sobre la imagen principal; siempre tiene que haber una,
-            así que se cambia marcando otra como principal.'
+          description: |-
+            `PRODUCT_RETIRED` — El producto está retirado y ya no admite cambios.
+            `CONCURRENT_MODIFICATION` — La version enviada no es la lockVersion actual: otro cambio se confirmó después de que el gestor leyera el recurso.
+            `MAIN_IMAGE_REQUIRED` — Se pide main a false sobre la imagen principal; siempre tiene que haber una, así que se cambia marcando otra como principal.
           content:
             application/json:
               schema:
@@ -3044,6 +3124,16 @@ paths:
                       se cambia marcando otra como principal.
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
+        '422':
+          description: '`INVARIANT_VIOLATED` — Una mutación dejaría el producto fuera de una invariante declarada
+            (un producto active sin imágenes, con price.amount no mayor que cero o sin firstPublishedAt); no se
+            escribe nada. Red de seguridad detrás de los 409 de negocio de la operación.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                INVARIANT_VIOLATED: *id001
       security:
       - userAuth: []
       x-keel-permissions:
@@ -3134,9 +3224,9 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '404':
-          description: '`PRODUCT_NOT_FOUND` — No existe un producto con ese id.
-
-            `IMAGE_NOT_FOUND` — El producto no tiene ninguna imagen con ese id.'
+          description: |-
+            `PRODUCT_NOT_FOUND` — No existe un producto con ese id.
+            `IMAGE_NOT_FOUND` — El producto no tiene ninguna imagen con ese id.
           content:
             application/json:
               schema:
@@ -3163,13 +3253,10 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
         '409':
-          description: '`PRODUCT_RETIRED` — El producto está retirado y ya no admite cambios.
-
-            `LAST_IMAGE_OF_PUBLISHED_PRODUCT` — El producto está publicado y es su única imagen; un producto publicado
-            tiene al menos una.
-
-            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y
-            reintenta con la versión nueva.'
+          description: |-
+            `PRODUCT_RETIRED` — El producto está retirado y ya no admite cambios.
+            `LAST_IMAGE_OF_PUBLISHED_PRODUCT` — El producto está publicado y es su única imagen; un producto publicado tiene al menos una.
+            `CONCURRENT_MODIFICATION` — Otra escritura sobre la misma raíz se confirmó antes; el cliente relee y reintenta con la versión nueva.
           content:
             application/json:
               schema:
@@ -3209,6 +3296,16 @@ paths:
                       con la versión nueva.
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
+        '422':
+          description: '`INVARIANT_VIOLATED` — Una mutación dejaría el producto fuera de una invariante declarada
+            (un producto active sin imágenes, con price.amount no mayor que cero o sin firstPublishedAt); no se
+            escribe nada. Red de seguridad detrás de los 409 de negocio de la operación.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                INVARIANT_VIOLATED: *id001
       security:
       - userAuth: []
       x-keel-permissions:
@@ -3261,6 +3358,26 @@ paths:
           type: number
           minimum: 0
           multipleOf: 0.01
+      - name: sort
+        in: query
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - name
+            - name,asc
+            - name,desc
+            - price.amount
+            - price.amount,asc
+            - price.amount,desc
+        description: 'Orden pedido por el cliente: `campo` (ascendente) o `campo,asc|desc`, repetido para varios
+          campos. Sustituye al orden por defecto (`name` ascendente); el `id` desempata siempre. Solo valen `name`,
+          `price.amount`; cualquier otro, una dirección ilegible o el mismo campo dos veces es `400 VALIDATION_ERROR`.
+          El texto se ordena por punto de código.'
       - name: page
         in: query
         required: false
@@ -3274,7 +3391,8 @@ paths:
         schema:
           type: integer
           default: 20
-        description: Tamaño de página; un valor mayor que 100 se recorta a 100 y uno menor que 1 se sustituye por 20.
+        description: Tamaño de página; un valor mayor que 100 se recorta a 100 y uno menor que 1 se sustituye por
+          20.
       responses:
         '200':
           description: Operación completada.
@@ -3283,9 +3401,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/PagedProductPublic'
         '400':
-          description: '`VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
-
-            `INVALID_PRICE_RANGE` — minPrice es mayor que maxPrice.'
+          description: |-
+            `VALIDATION_ERROR` — La petición no cumple las cotas declaradas del input.
+            `INVALID_PRICE_RANGE` — minPrice es mayor que maxPrice.
           content:
             application/json:
               schema:
@@ -3318,8 +3436,8 @@ paths:
       summary: Recupera la ficha pública de un producto publicado.
       tags:
       - Tienda (público)
-      description: |-
-        - Un producto en draft o retired responde igual que uno inexistente, para no revelar lo que no está publicado.
+      description: '- Un producto en draft o retired responde igual que uno inexistente, para no revelar lo que
+        no está publicado.'
       parameters:
       - name: id
         in: path
@@ -3358,8 +3476,7 @@ paths:
       summary: Lista las marcas activas, para ofrecerlas como filtro en la tienda.
       tags:
       - Tienda (público)
-      description: |-
-        - Solo devuelve marcas activas.
+      description: '- Solo devuelve marcas activas.'
       responses:
         '200':
           description: Operación completada.
@@ -3374,8 +3491,7 @@ paths:
       summary: Lista las categorías activas, para ofrecerlas como filtro en la tienda.
       tags:
       - Tienda (público)
-      description: |-
-        - Solo devuelve categorías activas.
+      description: '- Solo devuelve categorías activas.'
       responses:
         '200':
           description: Operación completada.
@@ -3390,8 +3506,8 @@ paths:
       summary: Resuelve un producto por su id para otro servidor, en cualquier estado.
       tags:
       - Servidor a servidor
-      description: |-
-        - Devuelve el producto en cualquier estado; el status viaja en la respuesta y el consumidor decide qué hacer con él.
+      description: '- Devuelve el producto en cualquier estado; el status viaja en la respuesta y el consumidor
+        decide qué hacer con él.'
       parameters:
       - name: id
         in: path
@@ -3460,9 +3576,9 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
       security:
-      - serviceAuth: &id001
+      - serviceAuth: &id002
         - product:read-internal
-      x-keel-scopes: *id001
+      x-keel-scopes: *id002
       x-keel-audience: services
   /api/v1/internal/products/batch:
     post:
@@ -3541,9 +3657,9 @@ paths:
                     details: null
                     correlationId: 1f7b0a52-33c9-4a1e-9a44-6c0f2b8d55e1
       security:
-      - serviceAuth: &id002
+      - serviceAuth: &id003
         - product:read-internal
-      x-keel-scopes: *id002
+      x-keel-scopes: *id003
       x-keel-audience: services
 components:
   securitySchemes:
@@ -3633,8 +3749,10 @@ components:
           format: date-time
         createdBy:
           type: string
+          x-personal: true
         updatedBy:
           type: string
+          x-personal: true
       description: Marca, proyección de gestión (con versión y auditoría).
     BrandPublic:
       type: object
@@ -3705,8 +3823,10 @@ components:
           format: date-time
         createdBy:
           type: string
+          x-personal: true
         updatedBy:
           type: string
+          x-personal: true
       description: Categoría, proyección de gestión (con versión y auditoría).
     CategoryPublic:
       type: object
@@ -3830,8 +3950,10 @@ components:
           format: date-time
         createdBy:
           type: string
+          x-personal: true
         updatedBy:
           type: string
+          x-personal: true
         brand:
           $ref: '#/components/schemas/Brand'
         category:

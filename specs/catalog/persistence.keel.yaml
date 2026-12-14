@@ -13,6 +13,7 @@ entities:
     naturalKeyError: CATEGORY_NAME_ALREADY_EXISTS
     indexes: [[active, name]]
   Product:
+    deletion: physical   # un producto nunca se borra: se retira (retired); solo se borran sus imágenes
     naturalKey: [sku]
     naturalKeyError: PRODUCT_SKU_ALREADY_EXISTS
     indexes:
@@ -23,6 +24,11 @@ entities:
       - [name]
       - [categoryId, name]
       - [brandId, name]
+      - [status, categoryId, price.amount]   # tienda: categoría ordenada por precio
+      - [status, brandId, price.amount]      # tienda: marca ordenada por precio
+      - [price.amount]                       # gestión: ?sort=price.amount sin filtro de estado
+      - [createdAt]                          # gestión: ?sort=createdAt
+      - [updatedAt]                          # gestión: ?sort=updatedAt
   ProductImage:
     indexes: [[productId, position]]
 

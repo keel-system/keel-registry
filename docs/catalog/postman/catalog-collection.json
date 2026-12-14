@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "catalog",
-    "description": "Colección de negocio del servicio catalog v0.1.4, derivada del diseño Keel: una carpeta por flujo de specs/catalog/validation-scenarios.md. Importa y ejecuta antes auth-collection.json.",
+    "description": "Colección de negocio del servicio catalog v0.2.0, derivada del diseño Keel: una carpeta por flujo de specs/catalog/validation-scenarios.md. Importa y ejecuta antes auth-collection.json.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -964,6 +964,84 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-BRD-030 · G — Orden pedido descendente por nombre (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_catalog-admin}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/brands?sort=name,desc",
+            "description": "Given: 21 marcas Marca 01..Marca 21 (Marca 02 desactivada)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const n=pm.response.json().items.map(i=>i.name); pm.test('Marca 21 primero, Marca 02 último', ()=>{ pm.expect(n[0]).to.eql('Marca 21'); pm.expect(n[n.length-1]).to.eql('Marca 02'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-BRD-030 · H — Orden por campo no ordenable (400) (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_catalog-admin}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/brands?sort=lockVersion",
+            "description": "Given: 21 marcas Marca 01..Marca 21 (Marca 02 desactivada)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code VALIDATION_ERROR', ()=>pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-BRD-030 · I — Dirección ilegible (400) (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_catalog-admin}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/brands?sort=name,up",
+            "description": "Given: 21 marcas Marca 01..Marca 21 (Marca 02 desactivada)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code VALIDATION_ERROR', ()=>pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
                 ]
               }
             }
@@ -2112,6 +2190,58 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAT-030 · E — Orden pedido descendente por nombre (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_catalog-editor}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/categories?sort=name,desc",
+            "description": "Given: Calzado, Deporte (inactiva), Hogar."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Hogar, Deporte, Calzado', ()=>pm.expect(pm.response.json().items.map(i=>i.name)).to.eql(['Hogar','Deporte','Calzado']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-CAT-030 · F — Orden por campo no ordenable (400) (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_catalog-editor}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/categories?sort=active",
+            "description": "Given: Calzado, Deporte (inactiva), Hogar."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code VALIDATION_ERROR', ()=>pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
                 ]
               }
             }
@@ -4822,6 +4952,84 @@
               }
             }
           ]
+        },
+        {
+          "name": "FL-PRD-030 · J — Orden pedido por precio descendente (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_catalog-editor}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/products?sort=price.amount,desc",
+            "description": "Given: Alfa (draft), Beta (active), Gama (retired)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Gama, Beta, Alfa', ()=>pm.expect(pm.response.json().items.map(i=>i.name)).to.eql(['Gama','Beta','Alfa']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-PRD-030 · K — Orden pedido por sku descendente (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_catalog-editor}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/products?sort=sku,desc",
+            "description": "Given: Alfa (draft), Beta (active), Gama (retired)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Gama, Beta, Alfa', ()=>pm.expect(pm.response.json().items.map(i=>i.name)).to.eql(['Gama','Beta','Alfa']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-PRD-030 · L — Orden por campo no ordenable (400) (400)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_catalog-editor}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/admin/products?sort=status",
+            "description": "Given: Alfa (draft), Beta (active), Gama (retired)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code VALIDATION_ERROR', ()=>pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -7234,6 +7442,69 @@
               }
             }
           ]
+        },
+        {
+          "name": "FL-SHP-001 · I — Orden pedido por precio (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products?sort=price.amount",
+            "description": "Given: Alta Bota, Bota Trail, Cojín publicados; Dron draft; Espejo retirado."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cojín, Alta Bota, Bota Trail', ()=>pm.expect(pm.response.json().items.map(i=>i.name)).to.eql(['Cojín','Alta Bota','Bota Trail']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-SHP-001 · J — Orden por precio descendente paginado (200)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products?sort=price.amount,desc&size=2",
+            "description": "Given: Alta Bota, Bota Trail, Cojín publicados; Dron draft; Espejo retirado."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Bota Trail, Alta Bota', ()=>pm.expect(pm.response.json().items.map(i=>i.name)).to.eql(['Bota Trail','Alta Bota']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-SHP-001 · K — Orden por campo no ofrecido en la tienda (400) (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products?sort=sku",
+            "description": "Given: Alta Bota, Bota Trail, Cojín publicados; Dron draft; Espejo retirado."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code VALIDATION_ERROR', ()=>pm.expect(pm.response.json().code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -8445,7 +8716,7 @@
     },
     {
       "key": "keelVersion",
-      "value": "0.1.4"
+      "value": "0.2.0"
     },
     {
       "key": "webOrigin",

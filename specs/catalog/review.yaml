@@ -1,109 +1,174 @@
 reviewedBy: keel-design-review
-reviewedAt: 0.1.0
+reviewedAt: 0.2.0
 findings:
   - id: REV-DOMAIN-VAGUE-INVARIANT
     scope: domain.entities.Product.invariants
-    verdict: fixed
+    verdict: ok
     note: >-
-      Corregido por decisión del diseñador. (1) La invariante de posiciones se reescribió como «las posiciones
-      de las imágenes de un producto son exactamente 0..n-1, sin huecos ni repeticiones». (2) El parámetro
-      currency declara en su description que se fija en el primer despliegue y no cambia nunca (cambiarla es
-      una migración de datos fuera del servicio), y que solo admite monedas de 2 decimales.
+      Las siete invariantes en prosa de Product (dos más pasaron a checks en 0.2.0) se pueden comprobar sobre una fila concreta. Las dos que podían
+      leerse ambiguas están cerradas: posiciones «exactamente 0..n-1, sin huecos ni repeticiones, siendo n
+      el número de imágenes», y currency «la moneda del catálogo», un parámetro de despliegue cuya
+      description dice que no cambia nunca y que solo admite monedas de 2 decimales. «Exactamente una imagen
+      marcada como main» tiene antecedente explícito («con al menos una imagen»). Brand y Category no
+      declaran invariantes.
   - id: REV-DOMAIN-INVARIANT-IS-TRANSITION
     scope: domain.entities.Product.invariants
     verdict: ok
     note: >-
-      Ninguna invariante describe un paso de X a Y. La más cercana, «Un producto retired no admite cambios de
-      datos ni de imágenes», es una guarda por estado, no una transición: el lifecycle ya declara retired: []
-      (terminal), y los cambios de datos e imágenes están guardados por PRODUCT_RETIRED en updateProduct,
-      addProductImage, updateProductImage y removeProductImage. Las dos de publicación («active tiene al menos
-      una imagen», «active tiene price.amount > 0») son estados, sostenidos por las preconditions de
-      publishProduct y por LAST_IMAGE_OF_PUBLISHED_PRODUCT / PRICE_NOT_POSITIVE.
+      Ninguna invariante describe el paso de un estado a otro. «Un producto retired no admite cambios» es
+      una guarda por estado: el lifecycle declara retired: [] y PRODUCT_RETIRED la cubre en updateProduct,
+      addProductImage, updateProductImage y removeProductImage. «El sku de un producto con firstPublishedAt
+      no se modifica nunca» es una regla de escritura única que depende de un campo, no del enum status, así
+      que lifecycle no la puede expresar; la sostiene PRODUCT_SKU_IMMUTABLE en updateProduct. «La lockVersion
+      sube con cualquier cambio del agregado» habla del efecto de una mutación, no de una arista.
   - id: REV-DOMAIN-PROMISED-STATE
     scope: domain
     verdict: ok
     note: >-
-      Recorridos los verbos de conservación, ocultación y marcado. «Nunca se borra» (Brand.active,
-      Category.active): no hay ninguna operación de borrado, la baja es el campo active. «Queda inactiva / deja de
-      ofrecerse como filtro»: active + la rule de listPublicBrands/listPublicCategories. «El producto retirado
-      conserva todos sus datos e imágenes; sigue siendo resoluble» (retireProduct): status retired, terminal, y
-      getProductForServices/getProductsBatch devuelven cualquier estado. «Nunca desaparece de la copia del
-      consumidor» (ProductUpdated): el payload lleva status. «Responde igual que uno inexistente»
-      (getPublishedProduct): se decide por status. «No se refresca si luego se renombra» (NamedRef.name): es
-      foto del evento, no estado propio. Todo lo prometido tiene campo o transición que lo sostiene.
+      Recorridos los verbos de conservación, ocultación y marcado. «Un producto nunca se borra», nuevo en la
+      0.2.0 con Product.deletion physical (decisiones §3.13): ninguna operación borra Product, y el final de
+      su vida es retireProduct, que lo lleva a retired (terminal). Lo único que se borra es ProductImage
+      (removeProductImage). «Nunca se borra» en Brand.active y Category.active: no hay operación de borrado,
+      la baja es active=false. «Conserva todos sus datos e imágenes; sigue siendo resoluble» (retireProduct):
+      la fila sigue y getProductForServices/getProductsBatch devuelven cualquier estado. «Nunca desaparece de
+      la copia del consumidor» (ProductUpdated): el payload lleva status. «Responde igual que uno inexistente»
+      (getPublishedProduct): lo decide status. Dos vías llegan a draft, createProduct y unpublishProduct, y
+      firstPublishedAt las distingue a propósito: null en un producto que nunca se publicó, fecha en uno
+      despublicado. Ese es justo el dato que gobierna el cambio de sku.
+  - id: REV-PERSONAL-CLASSIFICATION
+    scope: domain.entities
+    verdict: ok
+    note: >-
+      Los únicos campos que identifican a una persona son createdBy y updatedBy de Brand, Category y
+      Product (el sujeto del gestor que escribe), y los seis llevan personal: true; su retención está
+      decidida en decisions.yaml (OBL-PERSONAL-RETENTION-UNDECIDED sobre las tres raíces). ProductImage no
+      tiene autoría. El resto son datos comerciales, no de personas: name de marca, categoría y producto,
+      sku, price, status y firstPublishedAt; description de las tres raíces y altText de la imagen son texto
+      libre, pero su description dice que es contenido «visible en la tienda» o «para accesibilidad y SEO»
+      sobre la marca, la categoría o el producto, no una nota sobre alguien. Fuera del dominio tampoco hay
+      datos personales: los payloads de ProductCreated y ProductUpdated no llevan createdBy ni updatedBy
+      (productId, sku, name, description, price, status, brand, category, images, version), y persistence
+      no añade campos propios.
+  - id: REV-DOMAIN-INVARIANT-PROSE
+    scope: domain.entities.Product.invariants
+    verdict: fixed
+    note: >-
+      Corregido en 0.2.0: Product.checks declara las tres (images, price.amount > 0 y firstPublishedAt en active), sin error propio; las dos primeras salen de invariants. Hay invariantes de Product en prosa que caben en el vocabulario de checks (DSL 2.31). Escritas
+      así, solo las hace cumplir el agente allí donde un escenario las pide. (1) «Un producto en estado
+      active tiene price.amount mayor que cero»: es literalmente el ejemplo de docs/dsl/domain.md,
+      { field: price.amount, op: gt, value: 0, when: { field: status, in: [active] } }. (2) «Un producto en
+      estado active tiene al menos una imagen»: { requires: images, when: { field: status, in: [active] } },
+      porque images es una relación one-to-many dentro del mismo agregado y una lista vacía cuenta como
+      ausente. Hay además una tercera, implícita en la description de firstPublishedAt (lo escribe la
+      primera publicación y no vuelve a vaciarse): { requires: firstPublishedAt, when: { field: status,
+      in: [active] } }. Solo para active, porque un producto retirado desde draft nunca se publicó.
+      Las demás tienen que quedarse
+      en prosa: una sola main, como mucho 10 imágenes y posiciones 0..n-1 cuentan sobre las hijas; la
+      currency igual al parámetro no compara con un literal; retired y sku inmutable hablan de cambios, no
+      de estados. Salidas: (a) declararlas en Product.checks. Sin error dan 422 INVARIANT_VIOLATED como red
+      de seguridad, detrás de los 409 PRODUCT_PRICE_NOT_POSITIVE, PRODUCT_HAS_NO_IMAGES y
+      LAST_IMAGE_OF_PUBLISHED_PRODUCT que ya declaran las operaciones; con error: PRODUCT_PRICE_NOT_POSITIVE,
+      CHK-DOMAIN-CHECK-ERROR-UNDECLARED obligará a declararlo en todas las operaciones que escriben Product.
+      (b) Dejarlas en prosa y aceptarlo en decisions.yaml con el motivo.
+  - id: REV-DOMAIN-BOUND-SERVER-WRITTEN
+    scope: domain.entities.ProductImage.fields.position
+    verdict: ok
+    note: >-
+      Se han recorrido los campos acotados que escribe un valor calculado en el servidor. ProductImage.position
+      (min 0, max 9) lo calculan addProductImage («la position siguiente a la última ocupada»),
+      updateProductImage (desplaza a las demás y lleva al final una position mayor que la última) y
+      removeProductImage (renumera desde 0). Ninguna sale de 0..9: el tope de 10 imágenes lo frena antes
+      IMAGE_LIMIT_REACHED, y las altas concurrentes las frena CONCURRENT_MODIFICATION. El negocio no admite
+      una undécima, así que la cota es del dominio. Product.sku: el servidor lo pasa a mayúsculas, y la
+      mayúscula de algo que casa ^[A-Za-z0-9][A-Za-z0-9_-]{1,31}$ siempre casa el pattern de SKU. name (Brand,
+      Category, Product): el recorte de espacios ocurre «antes de validar», así que un nombre que queda vacío
+      sale como 400 en el borde y no como 422 en la entidad (validation-scenarios.md, alta de marca con
+      «   »). price.amount, altText y description los manda el cliente tal cual.
   - id: REV-USECASES-INTERNAL-REPEAT
     scope: use-cases
     verdict: ok
     note: >-
-      Commands sin idempotency: updateBrand/updateCategory/updateProduct/updateProductImage fijan valores
-      absolutos (repetir deja lo mismo; los dos últimos además tienen su aceptación en decisions.yaml por
-      CHK-USECASES-REPEATABLE-ESCAPES); deactivate/reactivate de marca y categoría son idempotentes por rule
-      («ya inactiva no es un error; se responde sin cambios»); publishProduct, unpublishProduct y retireProduct
-      tienen transitions como guarda; removeProductImage actúa sobre un imageId concreto, así que el reintento
-      no puede quitar otra imagen. Ninguno suma, cobra ni acumula por dentro. Las altas (createBrand,
-      createCategory, createProduct, addProductImage) llevan client-key. Residual sin daño: el reintento de un
-      removeProductImage ya aplicado responde 404 IMAGE_NOT_FOUND.
+      Ningún command sin idempotency suma, cobra ni acumula por dentro. updateBrand, updateCategory,
+      updateProduct y updateProductImage fijan valores absolutos y además exigen la version en el cuerpo: un
+      reintento tardío choca con 409 en vez de repetir. Los dos que publican evento están aceptados en
+      decisions.yaml (CHK-USECASES-REPEATABLE-ESCAPES). deactivate/reactivate son idempotentes por rule (ya
+      inactiva o ya activa responde sin cambios). publish, unpublish y retire tienen transitions como guarda.
+      removeProductImage actúa sobre un imageId concreto, así que un reintento nunca quita otra imagen. Las
+      cuatro altas llevan client-key. El error engañoso en un reintento ya aplicado está aceptado en
+      structural §3.2 (commands sin alta).
   - id: REV-USECASES-GUARD-ORDER
-    scope: use-cases
+    scope: use-cases.addProductImage.rules
     verdict: ok
     note: >-
-      Ninguna rule fija un orden entre rechazos, así que no hay orden declarado que pueda ser inimplementable.
-      Las rules que condicionan una guarda dependen de datos disponibles cuando toca: la de updateProduct
-      («BRAND_INACTIVE y CATEGORY_INACTIVE solo se comprueban cuando la petición asigna una marca o categoría
-      distinta de la actual») necesita el producto cargado, que ya exige PRODUCT_NOT_FOUND; la de addProductImage
-      (firma del binario, binario guardado antes de confirmar) no ordena errores entre sí. La precedencia cuando
-      coinciden varios rechazos (p. ej. sku duplicado + marca inactiva en createProduct, o PATCH nulo sobre un
-      producto retirado) no está escrita, pero eso es la unidad 2 del análisis de huecos, no esta pregunta.
+      Solo una rule fija un orden entre rechazos. La de addProductImage dice «el tamaño y el formato del
+      archivo se comprueban antes que el producto». Se puede implementar: FILE_TOO_LARGE y
+      UNSUPPORTED_CONTENT_TYPE solo necesitan el binario recibido (también su firma) y la configuración del
+      bucket (maxSizeMb 5, allowedContentTypes), y todo eso está disponible antes de cargar el producto.
+      Las demás rules que condicionan una guarda usan datos que ya hay cuando les toca. En updateProduct,
+      BRAND_INACTIVE y CATEGORY_INACTIVE solo se comprueban si cambian la marca o la categoría, y el sku
+      solo se puede cambiar con firstPublishedAt null: las dos cosas necesitan el producto ya cargado, que
+      PRODUCT_NOT_FOUND exige antes. La precedencia entre rechazos que coinciden y que el diseño no ordena
+      es cosa del análisis de huecos, no de esta pregunta.
   - id: REV-API-DELETE-BODY
     scope: api.endpoints.removeProductImage
     verdict: ok
     note: >-
-      removeProductImage es DELETE con successStatus 200 y output Product (ficha completa). El cuerpo está a
-      propósito y el diseño lo explica en el comentario de api.keel.yaml («devuelven la ficha completa: cambian
-      posiciones y portada de las demás»): las rules renumeran las posiciones restantes y reasignan la portada
-      a la de position 0, que es exactamente el estado vecino que el cliente necesita ver.
+      removeProductImage es DELETE con successStatus 200 y output Product (la ficha completa). El cuerpo
+      está a propósito, y el comentario de api.keel.yaml lo explica: «devuelven la ficha completa: cambian
+      posiciones y portada de las demás». Las rules renumeran las imágenes restantes y pasan la portada a la
+      de position 0, un estado de las vecinas que el cliente no puede predecir. Además, la lockVersion nueva
+      le hace falta para el siguiente PATCH.
   - id: REV-SEC-M2M-AUDIENCE
     scope: security.authentication.serviceAuth
     verdict: ok
     note: >-
-      serviceAuth declara validateAudience: true con audience: catalog; un token client-credentials emitido
-      para orders o cart hacia otro servicio no vale aquí. Las dos operaciones M2M (getProductForServices,
-      getProductsBatch) son level: service con scope product:read-internal.
+      serviceAuth declara validateAudience: true con audience: catalog, así que un token client-credentials
+      que orders o cart obtengan para otro servicio no vale aquí. Las dos operaciones M2M
+      (getProductForServices, getProductsBatch) son level: service con el scope product:read-internal.
   - id: REV-SEC-RESOURCE-SCOPE
     scope: security.roles
     verdict: ok
     note: >-
-      Los roles son globales y la prosa lo dice así: catalog-admin «gestiona el catálogo completo»,
-      catalog-editor «mantiene las fichas de producto», sin ninguna mención a «sus» productos, marcas o
-      categorías. No hay inquilinos ni alcance por recurso: OBL-CALLER-IDENTITY en decisions.yaml lo deja por
-      escrito («la credencial decide si se puede preguntar, no qué se ve»). Ninguna operación declara 403 por
-      recurso.
+      Los roles son globales y la prosa lo dice así. catalog-admin «gestiona el catálogo completo» y
+      catalog-editor «mantiene las fichas de producto»; ninguno habla de «sus» productos, marcas o
+      categorías. No hay inquilinos: OBL-CALLER-IDENTITY en decisions.yaml lo deja escrito («la credencial
+      decide si se puede preguntar, no qué se ve»). Ninguna operación declara un 403 por recurso.
   - id: REV-MSG-MISSING-CHANNEL
     scope: messaging.publishing.events
     verdict: ok
     note: >-
-      ProductCreated y ProductUpdated declaran channel: productEvents, un canal lógico sin tecnología con su
-      description. El servicio no tiene subscriptions.
+      ProductCreated y ProductUpdated declaran channel: productEvents, un canal lógico con su description y
+      sin tecnología. El servicio no tiene subscriptions.
   - id: REV-PERSIST-MISSING-INDEX
     scope: persistence.entities.Product.indexes
     verdict: fixed
     note: >-
-      Corregido: Product añade los índices [name], [categoryId, name] y [brandId, name], que sostienen
-      searchProducts de gestión sin filtro de status (listado por defecto y filtros por marca o categoría).
+      Corregido en 0.2.0: Product añade [status, categoryId, price.amount], [status, brandId, price.amount], [price.amount], [createdAt] y [updatedAt]. Lo nuevo de la 0.2.0 (sortable) abre combinaciones de filtro y orden que ningún índice sostiene. La
+      más frecuente es de la tienda: searchPublishedProducts filtrado por categoryId (o brandId) y ordenado
+      por price.amount, la página de categoría ordenada por precio. Hoy los índices son [status, categoryId,
+      name] y [status, brandId, name], que sirven el orden por defecto, y [status, price.amount], que no
+      filtra por categoría. La base tiene que leer toda la categoría y ordenarla en cada página. En gestión,
+      searchProducts ordenado por createdAt/updatedAt o por price.amount sin filtro de status no tiene
+      índice. Es menos crítico: superficie interna y de poco tráfico. sku lo cubre la unicidad de
+      naturalKey. Brand y Category ordenadas por createdAt/updatedAt tampoco tienen índice, pero son
+      decenas o pocos cientos (structural §3.8), así que no es un hallazgo. Salidas: (a) añadir
+      [status, categoryId, price.amount] y [status, brandId, price.amount] a Product y, si se quiere,
+      [createdAt]/[updatedAt] para gestión; (b) aceptarlo en decisions.yaml con el tamaño esperado del
+      catálogo como motivo.
   - id: REV-STORAGE-PUBLIC-SENSITIVE
     scope: storage.buckets.productImages
     verdict: accepted
     note: >-
       productImages guarda fotos de producto (image/jpeg, png, webp), no datos personales ni documentos
-      privados. El hallazgo residual, que la imagen de un producto en draft (o retirado) sea legible por quien
-      tenga su URL, está aceptado en decisions.yaml (structural 3.10, storage.buckets.productImages.visibility:
-      «se acepta que la imagen de un producto todavía en borrador sea accesible... las claves no son
-      secuenciales»). Nota para el análisis de huecos (unidad 10): addProductImage y removeProductImage aceptan
-      por rule dejar binarios huérfanos, que en un bucket público siguen servidos, y ningún mecanismo los limpia.
+      privados. Queda un hallazgo: la imagen de un producto en draft o retirado la puede ver quien tenga su
+      URL. Está aceptado en decisions.yaml (structural §3.10, storage.buckets.productImages.visibility:
+      «se acepta que la imagen de un producto todavía en borrador sea accesible para quien tenga su URL;
+      las claves no son secuenciales»). Lo mismo vale para los binarios huérfanos que las rules de
+      addProductImage y removeProductImage aceptan dejar, que en un bucket público siguen servidos.
   - id: REV-STORAGE-UPLOAD-ERRORS
     scope: use-cases.addProductImage
     verdict: ok
     note: >-
-      La única operación que sube al bucket, addProductImage, declara FILE_TOO_LARGE (413) y
-      UNSUPPORTED_CONTENT_TYPE (415), este último también para la firma que no casa con el tipo declarado, en
-      coherencia con maxSizeMb: 5 y allowedContentTypes del bucket.
+      La única operación que sube al bucket es addProductImage, y declara FILE_TOO_LARGE (413) y
+      UNSUPPORTED_CONTENT_TYPE (415). Este último cubre también la firma que no casa con el tipo declarado,
+      de acuerdo con maxSizeMb: 5 y allowedContentTypes del bucket.

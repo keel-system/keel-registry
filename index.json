@@ -13,8 +13,8 @@
       "variant": null,
       "service": {
         "name": "catalog",
-        "version": "0.1.4",
-        "dsl": "2.23",
+        "version": "0.2.0",
+        "dsl": "2.33",
         "domain": "commerce",
         "basedOn": null,
         "description": "Gestiona el catálogo comercial —productos con sus imágenes, marcas y categorías—, lo expone filtrable al público de la tienda, lo sirve a otros servidores por contrato y publica las altas y cambios de producto como eventos."
@@ -71,15 +71,15 @@
         "buckets": 1
       },
       "status": {
-        "ok": false,
+        "ok": true,
         "pending": 0,
-        "errors": 1
+        "errors": 0
       },
       "derivatives": {
-        "fresh": 9,
+        "fresh": 10,
         "stale": 0,
         "unstamped": 0,
-        "missing": 1,
+        "missing": 0,
         "orphan": 0,
         "notApplicable": 0
       },
@@ -106,6 +106,7 @@
         "specs/catalog/gaps.yaml",
         "specs/catalog/validation-scenarios.md",
         "docs/catalog/DESIGN.md",
+        "docs/catalog/MANUAL.md",
         "docs/catalog/openapi.yaml",
         "docs/catalog/openapi.html",
         "docs/catalog/asyncapi.yaml",

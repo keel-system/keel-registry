@@ -85,7 +85,7 @@ operations:
       fields:
         active: { type: boolean }
         name:   { type: string, match: contains, compare: ignore-case-accents, constraints: { maxLength: 80 } }
-    output: { entity: Brand, paginated: true, sort: [name:asc, id:asc] }
+    output: { entity: Brand, paginated: true, sort: [name:asc], sortable: [name, createdAt, updatedAt] }
     rules:
       - Los filtros son acumulativos; los ausentes no restringen.
 
@@ -170,7 +170,7 @@ operations:
       fields:
         active: { type: boolean }
         name:   { type: string, match: contains, compare: ignore-case-accents, constraints: { maxLength: 80 } }
-    output: { entity: Category, paginated: true, sort: [name:asc, id:asc] }
+    output: { entity: Category, paginated: true, sort: [name:asc], sortable: [name, createdAt, updatedAt] }
     rules:
       - Los filtros son acumulativos; los ausentes no restringen.
 
@@ -258,6 +258,7 @@ operations:
     rules:
       - La petición no lleva cuerpo.
       - La primera publicación fija firstPublishedAt; las siguientes lo conservan.
+      - firstPublishedAt se fija, si es null, en la misma mutación que pasa el producto a active, antes de comprobar las invariantes de la entidad.
       - Que la marca o la categoría del producto estén inactivas no impide publicarlo; la desactivación solo impide asignarlas a otro producto.
     errors:
       - { code: PRODUCT_NOT_FOUND, when: "No existe un producto con ese id.", http: 404 }
@@ -325,7 +326,7 @@ operations:
         name:       { type: string, match: contains, compare: ignore-case-accents, constraints: { maxLength: 160 } }
         minPrice:   { type: decimal, filter: { field: price.amount, op: gte }, constraints: { min: 0, scale: 2, scalePolicy: reject } }
         maxPrice:   { type: decimal, filter: { field: price.amount, op: lte }, constraints: { min: 0, scale: 2, scalePolicy: reject } }
-    output: { entity: Product, paginated: true, sort: [name:asc, id:asc], embed: [brand, category] }
+    output: { entity: Product, paginated: true, sort: [name:asc], sortable: [name, sku, price.amount, createdAt, updatedAt], embed: [brand, category] }
     rules:
       - Los filtros son acumulativos; los ausentes no restringen.
       - Un categoryId o brandId que no existe no es un error; la página vuelve vacía.
@@ -422,7 +423,7 @@ operations:
         name:       { type: string, match: contains, compare: ignore-case-accents, constraints: { maxLength: 160 } }
         minPrice:   { type: decimal, filter: { field: price.amount, op: gte }, constraints: { min: 0, scale: 2, scalePolicy: reject } }
         maxPrice:   { type: decimal, filter: { field: price.amount, op: lte }, constraints: { min: 0, scale: 2, scalePolicy: reject } }
-    output: { entity: Product, paginated: true, sort: [name:asc, id:asc], embed: [brand, category], exclude: [lockVersion, createdAt, updatedAt, createdBy, updatedBy, brand.createdAt, brand.updatedAt, brand.createdBy, brand.updatedBy, brand.lockVersion, category.createdAt, category.updatedAt, category.createdBy, category.updatedBy, category.lockVersion] }
+    output: { entity: Product, paginated: true, sort: [name:asc], sortable: [name, price.amount], embed: [brand, category], exclude: [lockVersion, createdAt, updatedAt, createdBy, updatedBy, brand.createdAt, brand.updatedAt, brand.createdBy, brand.updatedBy, brand.lockVersion, category.createdAt, category.updatedAt, category.createdBy, category.updatedBy, category.lockVersion] }
     rules:
       - Solo devuelve productos en estado active.
       - Los filtros son acumulativos; los ausentes no restringen.

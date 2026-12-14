@@ -43,8 +43,8 @@ entities:
       lockVersion: { type: int, generated: true }
       createdAt:   { type: timestamp, generated: true }
       updatedAt:   { type: timestamp, generated: true }
-      createdBy:   { type: string, generated: true }
-      updatedBy:   { type: string, generated: true }
+      createdBy:   { type: string, generated: true, personal: true }
+      updatedBy:   { type: string, generated: true, personal: true }
 
   Category:
     description: "Clasificación comercial plana por la que el consumidor navega el catálogo."
@@ -56,8 +56,8 @@ entities:
       lockVersion: { type: int, generated: true }
       createdAt:   { type: timestamp, generated: true }
       updatedAt:   { type: timestamp, generated: true }
-      createdBy:   { type: string, generated: true }
-      updatedBy:   { type: string, generated: true }
+      createdBy:   { type: string, generated: true, personal: true }
+      updatedBy:   { type: string, generated: true, personal: true }
 
   Product:
     description: "Artículo vendible del catálogo, publicado bajo una marca y clasificado en una categoría."
@@ -72,8 +72,8 @@ entities:
       lockVersion: { type: int, generated: true }
       createdAt:   { type: timestamp, generated: true }
       updatedAt:   { type: timestamp, generated: true }
-      createdBy:   { type: string, generated: true }
-      updatedBy:   { type: string, generated: true }
+      createdBy:   { type: string, generated: true, personal: true }
+      updatedBy:   { type: string, generated: true, personal: true }
     relations:
       brand:    { entity: Brand,        cardinality: many-to-one, required: true, description: "Marca bajo la que se vende." }
       category: { entity: Category,     cardinality: many-to-one, required: true, description: "Categoría en la que se clasifica." }
@@ -85,15 +85,17 @@ entities:
         active:  [draft, retired]
         retired: []
     invariants:
-      - Un producto en estado active tiene al menos una imagen.
       - Un producto con al menos una imagen tiene exactamente una imagen marcada como main.
       - Un producto tiene como mucho 10 imágenes.
       - Las posiciones de las imágenes de un producto son exactamente 0..n-1, sin huecos ni repeticiones, siendo n el número de imágenes.
       - La currency de price es la moneda del catálogo, un parámetro de despliegue único para todo el servicio.
-      - Un producto en estado active tiene price.amount mayor que cero.
       - Un producto retired no admite cambios de datos ni de imágenes.
       - El sku de un producto con firstPublishedAt no se modifica nunca.
       - La lockVersion de Product sube con cualquier cambio del agregado, también cuando solo cambian sus imágenes.
+    checks:
+      - { requires: images, when: { field: status, in: [active] } }                       # un producto active tiene al menos una imagen
+      - { field: price.amount, op: gt, value: 0, when: { field: status, in: [active] } }  # un producto active tiene precio mayor que cero
+      - { requires: firstPublishedAt, when: { field: status, in: [active] } }             # un producto active ya se publicó alguna vez
 
   ProductImage:
     description: "Imagen de la ficha de un producto. No existe fuera de su producto."
