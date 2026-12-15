@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "room-bookings",
-    "description": "Flujos de validación de room-bookings v0.3.1 (validation-scenarios.md). Importa y ejecuta antes auth-collection.json. Los pasos que exigen el arnés (calendario de prueba, ageForDeadline, esperas, concurrencia) lo dicen en su descripción.",
+    "description": "Flujos de validación de room-bookings v0.3.2 (validation-scenarios.md). Importa y ejecuta antes auth-collection.json. Los pasos que exigen el arnés (calendario de prueba, ageForDeadline, esperas, concurrencia) lo dicen en su descripción.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -1184,7 +1184,7 @@
           ]
         },
         {
-          "name": "FL-ROOM-030 · H — Orden por capacidad descendente (200)",
+          "name": "FL-ROOM-030 · H — Orden por capacidad ascendente (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1193,7 +1193,7 @@
                 "value": "Bearer {{token_user}}"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/rooms?sort=capacity,desc"
+            "url": "{{baseUrl}}/api/v1/rooms?sort=capacity"
           },
           "event": [
             {
@@ -1208,7 +1208,31 @@
           ]
         },
         {
-          "name": "FL-ROOM-030 · I — Primera página de 2 (200)",
+          "name": "FL-ROOM-030 · I — Orden por ubicación descendente (200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token_user}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms?sort=location,desc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "FL-ROOM-030 · J — Primera página de 2 (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1232,7 +1256,7 @@
           ]
         },
         {
-          "name": "FL-ROOM-030 · J — Página fuera de rango (200)",
+          "name": "FL-ROOM-030 · K — Página fuera de rango (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -1256,7 +1280,7 @@
           ]
         },
         {
-          "name": "FL-ROOM-030 · K — Orden no ofrecido (400)",
+          "name": "FL-ROOM-030 · L — Orden no ofrecido (400)",
           "request": {
             "method": "GET",
             "header": [
@@ -1280,7 +1304,7 @@
           ]
         },
         {
-          "name": "FL-ROOM-030 · L — Sin token (401)",
+          "name": "FL-ROOM-030 · M — Sin token (401)",
           "request": {
             "method": "GET",
             "header": [],
@@ -4465,7 +4489,7 @@
           ]
         },
         {
-          "name": "FL-BKG-070 · G — Por título (200)",
+          "name": "FL-BKG-070 · G — Por título descendente (200)",
           "request": {
             "method": "GET",
             "header": [
@@ -4474,7 +4498,7 @@
                 "value": "Bearer {{token_user}}"
               }
             ],
-            "url": "{{baseUrl}}/api/v1/me/bookings?sort=title,asc"
+            "url": "{{baseUrl}}/api/v1/me/bookings?sort=title,desc"
           },
           "event": [
             {
@@ -7750,7 +7774,7 @@
     },
     {
       "key": "keelVersion",
-      "value": "0.3.1"
+      "value": "0.3.2"
     },
     {
       "key": "webOrigin",

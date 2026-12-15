@@ -96,3 +96,34 @@ findings:
       fija size: 1.
     resolution: scenario
     sealAfter: 832fa2e25d5844570b37bc7bcbc172d55c7b4a56620125d9cf04a3647c20f27a
+
+  # ── Añadidos en 0.3.2 por el diseñador (resello acotado, sin pasada de careo) ─────────────
+  # Origen: el detector CHK-SCEN-SORTABLE-UNCOVERED de keel validate (DSL 2.33), no una pasada.
+
+  - flow: FL-ROOM-030
+    step: "When 7 / Then 9"
+    kind: unobservable
+    artifact: use-cases.searchRooms.output.sortable
+    evidence: >-
+      El When pedía sort=capacity,desc y el Then 9 esperaba ["Aula", "Consejo", "Sala Ágora", "Zeta"]: exactamente
+      el orden por name ascendente del Then 2, que es el orden por defecto. Un servidor que ignore ?sort= pasa el
+      paso en verde, así que nada afirma que el orden pedido por el cliente se aplique.
+    proposal: >-
+      Escenario: pedir ?sort=capacity → ["Zeta", "Sala Ágora", "Consejo", "Aula"] (inverso al de name) y añadir
+      ?sort=location,desc → ["Consejo", "Sala Ágora", "Zeta", "Aula"] (Then 9b). Los casos borde de 400 se escriben
+      con ?sort=.
+    resolution: scenario
+    sealAfter: 6d769a53b1506813137819519d348d13408cd559517f8b52cf768477c6e7bd7c
+
+  - flow: FL-BKG-070
+    step: "When 2 / Then 2"
+    kind: unobservable
+    artifact: use-cases.listMyBookings.output.sortable
+    evidence: >-
+      El When pedía sort=title,asc y el Then 2 esperaba [b2, b3, b1]: el mismo resultado que el orden por defecto
+      (startsAt ascendente) del Then 1. Un servidor que ignore ?sort= pasa el paso en verde.
+    proposal: >-
+      Escenario: pedir ?sort=title,desc → [b1, b3, b2] (Zoom, Cierre, Arranque), distinto del orden por startsAt.
+      El caso borde de 400 se escribe con ?sort=.
+    resolution: scenario
+    sealAfter: ffcb0469bbd9e80590053ee487b3bd2265b8471955772ca7a0128755b0f5fef3

@@ -1,6 +1,6 @@
 # room-bookings — Documento de diseño
 
-> specs/room-bookings v0.3.1. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/room-bookings v0.3.2. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 

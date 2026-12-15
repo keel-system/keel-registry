@@ -1,7 +1,7 @@
 # room-bookings — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/room-bookings v0.3.1. Contrato de validación para la fase de generación.
+> specs/room-bookings v0.3.2. Contrato de validación para la fase de generación.
 
 ## Convenciones de determinación
 
@@ -291,10 +291,13 @@
 **Then**:
 8. Exactamente `["Sala Ágora"]`.
 
-**When**: `searchRooms` con `sort=capacity,desc`.
+**When**: `searchRooms` con `?sort=capacity`, y después con `?sort=location,desc`.
 
 **Then**:
-9. `["Aula", "Consejo", "Sala Ágora", "Zeta"]` (30, 14, 8, 4).
+9. Con `?sort=capacity`: exactamente `["Zeta", "Sala Ágora", "Consejo", "Aula"]` (4, 8, 14, 30) — el orden inverso
+   al de `name` del paso 2.
+9b. Con `?sort=location,desc`: exactamente `["Consejo", "Sala Ágora", "Zeta", "Aula"]` (`Planta 5`, `Planta 2`,
+   `Planta 1`, `Planta 0`).
 
 **When**: `searchRooms` con `size=2`, y después con `size=2&page=1`, y con `size=2&page=5`.
 
@@ -305,7 +308,7 @@
 
 **Casos borde**:
 - `size=1000` → `size: 100` en el sobre.
-- `sort=organizer,asc` o `sort=name,up` → `400`.
+- `?sort=organizer,asc` o `?sort=name,up` → `400 VALIDATION_ERROR`.
 - `kinds=` vacío → `400` (una lista vacía no filtra «ninguno»).
 - Sin token → `401 UNAUTHENTICATED`.
 
@@ -684,10 +687,10 @@ crea `b4` en `r1` (`D` 11:00–12:00).
 1. `200` con `items` exactamente `[b2, b3, b1]` (`startsAt` ascendente, de todas las salas), cada uno con la
    proyección `Booking` completa (incluido `organizerId: "ana"`). `b4` no sale.
 
-**When**: con `sort=title,asc`.
+**When**: con `?sort=title,desc`.
 
 **Then**:
-2. `[b2, b3, b1]` (`Arranque`, `Cierre`, `Zoom`).
+2. `[b1, b3, b2]` (`Zoom`, `Cierre`, `Arranque`) — distinto del orden por `startsAt` del paso 1.
 
 **When**: con `statuses=pending`.
 
@@ -706,7 +709,7 @@ crea `b4` en `r1` (`D` 11:00–12:00).
 6. Con `page=3`: `items: []`, `totalElements: 0`, `totalPages: 0`.
 
 **Casos borde**:
-- `sort=organizerId,asc` → `400` (no es ordenable). Sin token → `401 UNAUTHENTICATED`.
+- `?sort=organizerId,asc` → `400 VALIDATION_ERROR` (no es ordenable). Sin token → `401 UNAUTHENTICATED`.
 
 ## Espejo del calendario
 
