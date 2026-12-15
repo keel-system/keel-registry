@@ -10,11 +10,13 @@ entities:
   UserProfile:
     persisted: true
     naturalKey: [subject]          # también es la guarda de idempotencia del aprovisionamiento
+    deletion: physical             # el perfil desaparece con sus direcciones; la lápida impide recrearlo
     indexes:
       - [status, createdAt]        # listProfiles filtrado por status, en su orden
       - [createdAt]                # listProfiles sin filtro
       - [contactEmail]             # búsqueda por prefijo
       - [displayName]              # búsqueda por prefijo
+      - [updatedAt]                # ?sort=updatedAt
 
   Address:
     persisted: true
@@ -28,6 +30,7 @@ entities:
 
   DeletedSubject:
     persisted: true
+    deletion: physical             # reinstateSubject la borra: levantar la lápida es olvidar el borrado
 
 audit:
   timestamps: declared             # createdAt/updatedAt en UserProfile y Address, visibles en el contrato

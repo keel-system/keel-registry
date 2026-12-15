@@ -1,7 +1,7 @@
 # user-profile — Escenarios de validación
 
 > Escenarios de aceptación ejecutables (Given/When/Then) derivados de
-> specs/user-profile v0.1.3. Contrato de validación para la fase de generación.
+> specs/user-profile v0.2.0. Contrato de validación para la fase de generación.
 
 ## Convenciones de determinación
 
@@ -20,13 +20,15 @@
   agregado (también las de sus direcciones) la sube exactamente en 1. Una mutación cuyo resultado es
   igual a lo guardado no es una mutación: no sube `lockVersion`, no cambia `updatedAt` ni publica evento.
   El `version` de cada evento es el `lockVersion` tras el cambio; en `ProfileDeleted`, el último más uno.
-- **Mayúsculas y acentos** (declarado en el YAML: `listProfiles.search` con `match: prefix`,
-  `compare: ignore-case-accents`): `search` casa por **prefijo** (nunca subcadena) en `contactEmail` o
+- **Mayúsculas y acentos** (declarado en el YAML: `listProfiles.search` con `search: { over:
+  [contactEmail, displayName], match: prefix, compare: ignore-case-accents }`): `search` casa por **prefijo** (nunca subcadena) en `contactEmail` o
   `displayName`, sin distinguir mayúsculas ni acentos. El resto de comparaciones son exactas
   (`subject` byte a byte; el refresco de `contactEmail` compara el claim tal cual).
 - **Orden**: `addresses` viaja en orden de alta (de la más antigua a la más reciente); la última
   añadida es siempre la última. `listProfiles` ordena por `createdAt` descendente con desempate por
-  `id`. Los lotes M2M conservan el orden de la primera aparición de cada subject en la petición.
+  `id`. **Orden pedido por el cliente** (`sortable`): `?sort=campo` o `?sort=campo,asc|desc` **sustituye**
+  al orden por defecto, con el `id` como desempate; en `listProfiles` solo valen `createdAt` y `updatedAt`,
+  y cualquier otro campo o una dirección ilegible es `400 VALIDATION_ERROR`. Los lotes M2M conservan el orden de la primera aparición de cada subject en la petición.
 - **Proyecciones** (derivadas del YAML; toda enumeración de este documento las respeta):
   - `UserProfile` (`getMyProfile`, `getProfile` y las mutaciones de `/me`, de-/reactivación):
     `{ id, subject, contactEmail, givenName, familyName, displayName, contactPhone, status,
@@ -55,8 +57,8 @@
   titular y válida 24 h; sin cabecera se ejecuta sin deduplicar.
 - **Paginación** (sobre canónico): `{ items, page, size, totalElements, totalPages }`, `page` base 0,
   `size` 25 por defecto y tope 100 (un `size` mayor se recorta a 100). Sin elementos: `items: []`,
-  `totalElements: 0`, `totalPages: 0`. Página fuera de rango: `items: []` con `totalElements` y
-  `totalPages` reales.
+  `totalElements: 0`, `totalPages: 0`. Página fuera de rango: igual, `items: []`, `totalElements: 0` y
+  `totalPages: 0`, con el `page` y el `size` pedidos, aunque haya elementos en otras páginas.
 - **Eventos**: se observan en el canal `profileEvents`, con la envoltura Keel (`metadata` + `data`);
   los escenarios afirman `data` completo. «Ningún evento» significa que el canal no recibe nada
   durante el escenario.
@@ -157,7 +159,8 @@
    con el mismo cuerpo.
 
 **Notas de determinación**: el aprovisionamiento confirma en su propia transacción; la idempotencia
-la garantiza la unicidad de `subject` (`payload-field` sobre `callerSubject`).
+la garantiza la unicidad de `subject` (`naturalKey` de `UserProfile`): la petición que choca relee y
+devuelve el perfil ganador. No hay bloque `idempotency`.
 
 ### FL-PRV-002: los claims ausentes o inválidos quedan a null y no hacen fallar la petición
 
@@ -328,7 +331,8 @@ de `admin`; después `GET /api/v1/me/profile` con el token de `dani` con `email:
 
 **Then**:
 7. Status `200`; los cuatro campos del bloque a `null`, `lockVersion: 3`, y un
-   `ProfileContactDetailsChanged` con `version: 3` y los cuatro a `null`.
+   `ProfileContactDetailsChanged` con `data` = `{ subject: "sub-ana-001", version: 3, status: "draft",
+   givenName: null, familyName: null, displayName: null, contactPhone: null }`.
 
 **Orden de evaluación**:
 1. Forma del cuerpo → `400 VALIDATION_ERROR`.
@@ -524,7 +528,8 @@ y `postal.adminAreaName` a `"Madrid"` (con `countryCode: "CO"`).
 el de `ana` de este flujo, cuyo estado afirma el Then 5):
 - Una dirección **sin** `adminAreaCode` ni `adminAreaName` y sin `postalCode`, con `localityCode: null`
   → `201` (solo `line1`, `countryCode` y `localityName` son obligatorios).
-- `adminAreaCode: "CO-ZZZ"` (forma válida, subdivisión inexistente) → `201`: solo se valida la forma.
+- `ADDR-CASA` con `adminAreaCode: "CO-ZZZ"` (forma válida, subdivisión inexistente; `countryCode: "CO"` y
+  `adminAreaName: "Antioquia"` como en `ADDR-CASA`) → `201`: solo se valida la forma.
 
 ### FL-ADR-005: el límite de 20 direcciones
 
@@ -705,20 +710,22 @@ con el token de `ana`.
 
 ### FL-ADR-010: un perfil desactivado no admite mutaciones por la API
 
-**Given**: `ana`: `GET`; `POST` `ADDR-CASA` (`a1`, `lockVersion: 1`). `admin` ejecuta
-`POST /api/v1/management/profiles/sub-ana-001/deactivate` (`lockVersion: 2`). Canal purgado.
+**Given**: `ana`: `GET`; `POST` `ADDR-CASA` (`a1`, `lockVersion: 1`, predeterminada de `shipping`); `POST`
+`ADDR-OFI` (`a2`, `lockVersion: 2`, **no** predeterminada). `admin` ejecuta
+`POST /api/v1/management/profiles/sub-ana-001/deactivate` (`lockVersion: 3`). Canal purgado.
 
 **When**: con el token de `ana`, en orden: `PUT /api/v1/me/profile/contact-details` con `CONTACT-ANA`;
 `POST /api/v1/me/profile/addresses` con `ADDR-OFI`; `PUT /api/v1/me/profile/addresses/{a1}` con `ADDR-OFI`;
-`DELETE /api/v1/me/profile/addresses/{a1}`; `PUT /api/v1/me/profile/addresses/{a1}/default`.
+`DELETE /api/v1/me/profile/addresses/{a1}`; `PUT /api/v1/me/profile/addresses/{a2}/default` (`a2` no es la
+predeterminada, así que la llamada sería una mutación).
 
 **Then**:
 1. Las cinco responden `409` con `code: "PROFILE_DEACTIVATED"`.
-2. Ningún evento; `GET /api/v1/me/profile` responde `200` con `status: "deactivated"`, `lockVersion: 2`
-   y `a1` intacta (un perfil desactivado conserva sus datos y se puede leer).
+2. Ningún evento; `GET /api/v1/me/profile` responde `200` con `status: "deactivated"`, `lockVersion: 3`
+   y `a1` y `a2` intactas (un perfil desactivado conserva sus datos y se puede leer).
 
 **Casos borde**:
-- `PUT /api/v1/me/profile/addresses/{uuid inexistente}` → `409 PROFILE_DEACTIVATED` (el estado precede
+- `PUT /api/v1/me/profile/addresses/{uuid inexistente}` con `ADDR-OFI` → `409 PROFILE_DEACTIVATED` (el estado precede
   a `ADDRESS_NOT_FOUND`).
 - `PUT /api/v1/me/profile/contact-details` con `contactPhone: "123"` → `400` (la forma precede al estado).
 
@@ -837,7 +844,8 @@ responde `204` el perfil termina borrado.
 
 **Given**: en este orden, `GET /api/v1/me/profile` con los tokens de `ana`, `beto`, `cleo` y `dora`,
 dejando pasar al menos 1 ms entre uno y otro, de modo que sus `createdAt` son estrictamente crecientes en
-ese orden. `admin` desactiva `sub-ana-001`.
+ese orden. Pasado al menos 1 ms más desde el de `dora`, `admin` desactiva `sub-ana-001`, así que su
+`updatedAt` es el más reciente de los cuatro.
 
 **When**: `listProfiles` — `GET /api/v1/management/profiles` con el token de `admin`.
 
@@ -851,7 +859,7 @@ ese orden. `admin` desactiva `sub-ana-001`.
 **Then**:
 3. `?size=2` → `[dora, cleo]`, `totalElements: 4`, `totalPages: 2`.
 4. `?size=2&page=1` → `[beto, ana]`.
-5. `?size=2&page=5` → `items: []`, `page: 5`, `size: 2`, `totalElements: 4`, `totalPages: 2`.
+5. `?size=2&page=5` → `items: []`, `page: 5`, `size: 2`, `totalElements: 0`, `totalPages: 0`.
 6. `?size=500` → `size: 100` y los 4 perfiles.
 
 **When**: búsquedas y filtros con el token de `admin`.
@@ -864,10 +872,18 @@ ese orden. `admin` desactiva `sub-ana-001`.
 10. `?status=deactivated` → `[ana]`; `?status=complete` → página vacía canónica.
 11. `?status=draft&search=ana` → página vacía (AND); `?status=deactivated&search=ana` → `[ana]`.
 
+**When**: orden pedido por el cliente, con el token de `admin`.
+
+**Then**:
+12. `?sort=createdAt` → `[ana, beto, cleo, dora]`: el inverso del orden por defecto.
+13. `?sort=updatedAt,desc` → `[ana, dora, cleo, beto]`: la desactivación es la última escritura de `ana`.
+14. `?sort=createdAt&size=2&page=1` → `[cleo, dora]`, `totalElements: 4`, `totalPages: 2`.
+15. `?sort=displayName`, `?sort=status` y `?sort=createdAt,up` → `400 VALIDATION_ERROR`.
+
 **When**: `admin` ejecuta `DELETE /api/v1/management/profiles/sub-beto-002`; después `GET /api/v1/management/profiles`.
 
 **Then**:
-12. `items` = `[dora, cleo, ana]`, `totalElements: 3`: los borrados no se listan.
+16. `items` = `[dora, cleo, ana]`, `totalElements: 3`: los borrados no se listan.
 
 **Casos borde**:
 - `?status=foo` → `400`. `?search=` (vacío) → `400`.
@@ -944,7 +960,9 @@ se repite la desactivación.
 
 **Given**: `ana`: `GET /api/v1/me/profile`.
 
-**When**: cada operación expuesta se llama **sin** cabecera `Authorization`.
+**When**: cada operación expuesta se llama **sin** cabecera `Authorization`, con una petición por lo demás
+válida: `CONTACT-ANA`, `ADDR-CASA`, un `addressId` cualquiera con forma uuid, `sub-ana-001` como subject de
+ruta y `{ "subjects": ["sub-ana-001"] }` en los lotes.
 
 **Then**:
 1. `getMyProfile`, `updateMyContactDetails`, `addMyAddress`, `updateMyAddress`, `removeMyAddress`,

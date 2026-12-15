@@ -156,7 +156,7 @@ entities:
       - "Fuera de deactivated, el status es complete si y solo si el perfil tiene contactEmail, contactPhone y displayName y una dirección de tipo shipping con isDefault true; si falta cualquiera de las cuatro, es draft."
       - El status se recalcula en cada mutación del agregado, incluida la reactivación.
       - Un perfil deactivated conserva todos sus datos.
-      - deactivatedBy y deactivatedAt tienen valor si y solo si el status es deactivated; solo los escribe deactivateProfile y los vacía reactivateProfile.
+      - deactivatedBy y deactivatedAt solo los escribe deactivateProfile y los vacía reactivateProfile (que tengan valor si y solo si el status es deactivated lo hacen cumplir los checks).
       - El subject no cambia nunca después de creado.
       - contactEmail solo lo escribe el aprovisionamiento.
       - Un perfil tiene como máximo 20 direcciones, sumando las de ambos tipos.
@@ -165,6 +165,11 @@ entities:
       - updatedAt del perfil avanza con cada mutación confirmada del agregado, también cuando solo cambia una dirección.
       - addresses se expone en orden de alta; las altas de un mismo perfil las serializa el bloqueo optimista, así que la última dirección añadida es siempre la última de la lista.
       - No hay retención automática ni purga por inactividad.
+    checks:
+      - { requires: deactivatedBy, when: { field: status, in: [deactivated] } }
+      - { requires: deactivatedAt, when: { field: status, in: [deactivated] } }
+      - { forbids: deactivatedBy, unless: { field: status, in: [deactivated] } }
+      - { forbids: deactivatedAt, unless: { field: status, in: [deactivated] } }
 
   Address:
     description: "Dirección postal guardada en un perfil, con su uso y si es la predeterminada de ese uso."

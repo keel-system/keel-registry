@@ -17,7 +17,7 @@ structural:
       devuelve el ganador, así que el cliente nunca ve la colisión y solo se publica un ProfileProvisioned.
       Hasta 0.1.0 se declaraba payload-field sobre callerSubject creyendo que provocaba esa guarda; la
       corrida del 2026-10-01 mostró que no (CHK-USECASES-IDEM-KEYFIELD-NOT-NATURAL).
-    since: 0.1.1
+    since: 0.2.0
   - section: '3.2'
     scope: use-cases.addMyAddress.idempotency
     chosen: client-key 86400, partitionBy [callerSubject], declarada pero no exigida
@@ -28,7 +28,7 @@ structural:
       de un móvil que recupera cobertura. Se acota por titular para que dos personas que generen la
       misma clave no se vean nunca (con ámbito global, la misma clave y el mismo cuerpo devolverían el
       perfil de otro). No se exige para no romper a clientes que no la manden.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.2'
     scope: use-cases.updateMyContactDetails/updateMyAddress/setMyDefaultAddress.idempotency
     chosen: sin idempotency declarada (idempotentes por naturaleza; repetir es no-op sin evento)
@@ -37,7 +37,7 @@ structural:
       Son reemplazos completos o fijan un estado: repetirlos con los mismos datos da el mismo resultado.
       El diseñador decidió además que un resultado igual a lo guardado no es una mutación (no sube
       lockVersion ni publica evento), para que el reintento tampoco tenga efecto aguas abajo.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.2'
     scope: use-cases.removeMyAddress.idempotency
     chosen: sin idempotency declarada
@@ -45,7 +45,7 @@ structural:
     reason: >-
       Repetir el borrado de una dirección ya borrada responde ADDRESS_NOT_FOUND sin efecto ni evento:
       el segundo intento no puede publicar un segundo AddressRemoved.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.2'
     scope: use-cases.deleteMyProfile/deleteProfile.idempotency
     chosen: sin idempotency declarada (la lápida es la guarda; la repetición devuelve el éxito original)
@@ -54,7 +54,7 @@ structural:
       La lápida permanente hace la repetición observable sin clave: deleteMyProfile responde el mismo
       204 y deleteProfile devuelve la lápida original, sin reescribirla ni publicar un segundo
       ProfileDeleted. Dos borrados concurrentes: el perdedor relee y responde como repetición.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.2'
     scope: use-cases.deactivateProfile/reactivateProfile.idempotency
     chosen: sin idempotency declarada (irrepetibles por construcción)
@@ -62,14 +62,14 @@ structural:
     reason: >-
       Sus transiciones no tienen el destino entre sus orígenes: el segundo intento lo rechaza el
       lifecycle con PROFILE_ALREADY_DEACTIVATED o PROFILE_NOT_DEACTIVATED, sin segundo evento.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.2'
     scope: use-cases.reinstateSubject.idempotency
     chosen: sin idempotency declarada
     discarded: client-key
     reason: >-
       No publica evento y el segundo intento responde SUBJECT_NOT_DELETED sin efecto.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.3'
     scope: use-cases.resolveContactForServices.cache
     chosen: ttlSeconds 60, keyFields [subject], invalidatedBy los diez eventos
@@ -79,7 +79,7 @@ structural:
       la respuesta, así que cualquier evento del perfil la cambia: se invalida por los diez y el TTL de
       60 s es solo el respaldo si una invalidación se pierde. No depende de quién pregunta más allá del
       scope, que ya separa las dos operaciones.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.3'
     scope: use-cases.resolveDeliveryProfileForServices.cache
     chosen: ttlSeconds 60, keyFields [subject], invalidatedBy los diez eventos
@@ -87,7 +87,7 @@ structural:
     reason: >-
       Mismo criterio que contacto: la lectura de order-service por pedido. Los diez eventos cubren todas
       las vías de mutación del perfil y de sus direcciones; el TTL es el respaldo.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.3'
     scope: use-cases (listProfiles, getProfile, getMyProfile, lotes M2M)
     chosen: sin caché
@@ -96,7 +96,7 @@ structural:
       El back-office tiene que ver el estado real tras desactivar o borrar; getMyProfile puede escribir
       por el aprovisionamiento; y los lotes sirven para reconciliar una réplica, donde un dato rancio
       anula su propósito.
-    since: 0.1.0
+    since: 0.2.0
   # --------------------------------- api ---------------------------------
   - section: '3.4'
     scope: api.endpoints.resolveContactForServices.audience
@@ -106,7 +106,7 @@ structural:
       Los consumidores servidor necesitan una proyección estable y mínima, no la ficha de back-office.
       Contacto y entrega son operaciones separadas por contenido y por scope: notification-service no
       puede obtener una dirección ni pidiéndola.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.4'
     scope: api.endpoints.resolveDeliveryProfileForServices.audience
     chosen: services, operación M2M propia
@@ -114,7 +114,7 @@ structural:
     reason: >-
       La entrega es la única proyección con dirección y la única que puede fallar por incompleta
       (PROFILE_INCOMPLETE); su scope solo lo tiene order-service.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.4'
     scope: api.endpoints.resolveContactsBatchForServices/resolveDeliveryProfilesBatchForServices.audience
     chosen: services, operaciones de lote propias (1..100, nunca fallan enteras)
@@ -123,15 +123,20 @@ structural:
       Los consumidores resuelven muchos subjects de golpe (un lote de pedidos, una campaña) y los lotes
       sirven además para arrancar o reconciliar una réplica. Sin caché, para que la reconciliación vea
       el estado real.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.8'
     scope: api.pagination
-    chosen: offset, defaultSize 25, maxSize 100; listProfiles ordenada por createdAt desc con desempate por id
-    discarded: sin paginar
+    chosen: >-
+      offset, defaultSize 25, maxSize 100; listProfiles ordenada por createdAt desc con desempate por id, y
+      desde 0.2.0 con ?sort= por createdAt o updatedAt
+    discarded: sin paginar; sin orden pedido por el cliente; ?sort= también por displayName y contactEmail
     reason: >-
       listProfiles es la única colección y crece con cada persona que se autentica, sin cota. Los lotes
-      M2M no paginan: su cota es la de la petición (100).
-    since: 0.1.0
+      M2M no paginan: su cota es la de la petición (100). El back-office ordena por los dos instantes, que
+      nunca son nulos. displayName y contactEmail se descartaron: son opcionales (el contrato no fija dónde
+      van los nulos y cada motor los pone en un sitio) y son datos personales, que el DSL no deja ordenar
+      cuando se marquen así. status no, porque ya es un filtro.
+    since: 0.2.0
   # ------------------------------ messaging ------------------------------
   - section: '3.1'
     scope: messaging.publishing.reliability
@@ -142,7 +147,7 @@ structural:
       la secuencia (el broker caído al confirmar) la deja rancia sin que nadie lo vea, y ProfileDeleted
       perdido es PII que un consumidor no borra nunca. Se decide junto a la frontera per-operation: el
       evento se escribe en la misma transacción que el cambio.
-    since: 0.1.0
+    since: 0.2.0
   # ----------------------------- persistence -----------------------------
   - section: '3.7'
     scope: persistence.consistency.transactionalBoundary
@@ -154,7 +159,7 @@ structural:
       lápida (y el aprovisionamiento lo recrearía) o una lápida junto a un perfil vivo. El aprovisionamiento
       es la excepción decidida: confirma en su propia transacción antes de la operación que lo dispara,
       para que cada transacción publique un solo evento.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.9'
     scope: persistence.consistency.optimisticLocking
     chosen: declared
@@ -164,14 +169,14 @@ structural:
       dirección y quitar la predeterminada) que pisan una a otra dejarían un status que no corresponde a
       los datos. lockVersion además es la version de los eventos, así que cada mutación tiene que subirla
       exactamente una vez. DeletedSubject no lo necesita: se escribe una vez y nunca se reescribe.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.9b'
     scope: persistence.audit.timestamps
     chosen: declared
     discarded: all; none
     reason: >-
       createdAt/updatedAt en UserProfile y Address. Son contrato: createdAt ordena el listado de back-office y updatedAt viaja en las proyecciones M2M.
-    since: 0.1.0
+    since: 0.2.0
   - section: '3.9b'
     scope: persistence.audit.authorship
     chosen: all
@@ -182,7 +187,17 @@ structural:
       dominio: quién y cuándo desactivó (deactivatedBy/deactivatedAt, que solo escribe deactivateProfile y
       que el aprovisionamiento no pisa) y quién borró (deletedBy en la lápida). Decidido por el diseñador
       tras la revisión semántica (REV-DOMAIN-PROMISED-STATE).
-    since: 0.1.0
+    since: 0.2.0
+  - section: '3.13'
+    scope: persistence.entities.UserProfile.deletion / persistence.entities.DeletedSubject.deletion
+    chosen: physical en las dos
+    discarded: logical en UserProfile
+    reason: >-
+      Borrar el perfil es borrar los datos personales: desaparece con sus direcciones, y la lápida
+      (DeletedSubject) es lo que impide que el aprovisionamiento lo vuelva a crear, así que no hace falta
+      conservar la fila oculta. La lápida también es physical: reinstateSubject la borra a propósito,
+      porque levantarla es olvidar el borrado, y no se pide rastro de quién la levantó.
+    since: 0.2.0
 
 decisions:
   - id: CHK-PERSIST-BOUNDARY-DEFAULT
@@ -190,30 +205,30 @@ decisions:
     reason: >-
       per-operation es elección del diseñador, no el default de la plantilla: el borrado cruza los dos
       agregados (perfil y lápida) y tiene que ser atómico. Ver structural 3.7.
-    since: 0.1.0
+    since: 0.2.0
   - id: CHK-API-QUERY-NOT-GET
     scope: api.endpoints.resolveContactsBatchForServices.method
     reason: >-
       Los subjects son opacos (hasta 255 caracteres, cualquier carácter) y el lote llega a 100: no caben
       con garantías en una query string. Decidido por el diseñador.
-    since: 0.1.0
+    since: 0.2.0
   - id: CHK-API-QUERY-NOT-GET
     scope: api.endpoints.resolveDeliveryProfilesBatchForServices.method
     reason: Mismo criterio que el lote de contacto.
-    since: 0.1.0
+    since: 0.2.0
   - id: CHK-API-CREATED-NO-READ
     scope: api.endpoints.addMyAddress
     reason: >-
       El 201 sale sin Location a propósito: el recurso del titular es siempre /me/profile, sin id en la
       ruta, y el cuerpo ya trae el perfil completo con la dirección nueva. Decidido por el diseñador.
-    since: 0.1.0
+    since: 0.2.0
   - id: OBL-IDEM-KEY-REQUIRED
     scope: use-cases
     reason: >-
       La Idempotency-Key se declara pero no se exige: sin cabecera, addMyAddress se ejecuta sin deduplicar
       y un reintento puede crear una segunda dirección (acotada por el límite de 20). Decidido por el
       diseñador para no romper a clientes que no la manden; el front propio la manda siempre.
-    since: 0.1.0
+    since: 0.2.0
   - id: CHK-PERSIST-NATURAL-KEY-ERROR-UNNAMED
     scope: persistence.entities.UserProfile.naturalKey
     reason: >-
@@ -221,4 +236,4 @@ decisions:
       de subject solo ocurre en la carrera de dos aprovisionamientos, y la petición que choca relee y
       devuelve el perfil ganador (regla de provisionProfileFromIdentity, structural 3.2). Nombrar un 409
       propio añadiría al contrato un error que ningún cliente puede recibir. Decidido por el diseñador.
-    since: 0.1.2
+    since: 0.2.0

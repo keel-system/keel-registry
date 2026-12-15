@@ -1,5 +1,5 @@
 reviewedBy: keel-gap-sweep
-reviewedAt: 0.1.0
+reviewedAt: 0.2.0
 
 coverage:
   - class: 1
@@ -39,8 +39,11 @@ coverage:
     units: [getMyProfile, updateMyContactDetails, addMyAddress, updateMyAddress, removeMyAddress, setMyDefaultAddress, deleteMyProfile, listProfiles, getProfile, deactivateProfile, reactivateProfile, deleteProfile, reinstateSubject, resolveContactForServices, resolveDeliveryProfileForServices, resolveContactsBatchForServices, resolveDeliveryProfilesBatchForServices]
     result: findings
   - class: 16
-    units: ['3.1', '3.2', '3.3', '3.4', '3.7', '3.8', '3.9', '3.9b']
-    result: clean
+    units: ['3.1', '3.2', '3.3', '3.4', '3.7', '3.8', '3.9', '3.9b', '3.13']
+    result: findings
+  - class: 19
+    units: [UserProfile, DeletedSubject]
+    result: findings
 
 findings:
   # ------------------------------ 2. Guardas ↔ errores ------------------------------
@@ -117,6 +120,25 @@ findings:
     state: decided
     reason: 'Mismo criterio que el lote de contacto (regla en el lote).'
 
+  - class: 5
+    unit: listProfiles
+    what: "Con ?sort=displayName o ?sort=contactEmail, que son opcionales (un perfil en draft puede no tenerlos), no dice dónde van los perfiles sin valor (al principio o al final, y si cambia con asc/desc): dos motores los colocan distinto y la primera página difiere."
+    severity: gap
+    state: decided
+    reason: 'El diseñador reduce sortable a [createdAt, updatedAt] en 0.2.0: los dos son generated y nunca nulos, así que la posición de los nulos no se plantea.'
+  - class: 5
+    unit: listProfiles
+    what: "displayName y contactEmail se buscan sin distinguir mayúsculas ni acentos, pero ?sort= los ordena por punto de código (Z antes que a, z antes que Á) en una pantalla de back-office; el diseño no dice si ese orden es el que el negocio espera para una columna de nombres, ni consta en decisions.yaml (solo en las convenciones de los escenarios, que son derivadas)."
+    severity: risk
+    state: decided
+    reason: 'Ya no se ordena por texto: sortable es [createdAt, updatedAt]. Si algún día se ordena por texto, el orden por punto de código lo fija wire-contract.md, no el diseño.'
+  - class: 5
+    unit: listProfiles
+    what: "sortable incluye displayName y contactEmail, que son datos personales del titular; el DSL prohíbe ordenar por un campo personal (ordenar página a página revela su valor) y el sort solo es válido porque ninguno está marcado personal (ver clase 19, UserProfile): marcar y ordenar por ellos son incompatibles y el diseño no ha elegido."
+    severity: gap
+    state: decided
+    reason: 'El diseñador quita displayName y contactEmail de sortable (structural 3.8): el marcado personal queda libre para su propia evolución.'
+
   # ------------------------------ 6. Fronteras del agregado ------------------------------
   - class: 6
     unit: DeletedSubject
@@ -181,6 +203,13 @@ findings:
     state: accepted
     reason: 'Los índices declaran la intención (prefijo sobre contactEmail y displayName); materializar la comparación sin mayúsculas ni acentos (columna normalizada, colación, índice funcional) es del generador y del motor. El contrato observable lo fijan match: prefix y compare: ignore-case-accents.'
 
+  - class: 14
+    unit: UserProfile
+    what: "Los índices nuevos son de una columna ([displayName], [contactEmail], [updatedAt]): ninguno sostiene el filtro por status combinado con ?sort= por esos campos (solo [status, createdAt] cubre el orden por defecto), ni el desempate por id; con la colección sin cota, una página filtrada por status y ordenada por displayName no la sostiene ningún índice declarado."
+    severity: risk
+    state: accepted
+    reason: 'Con sortable en [createdAt, updatedAt], [status, createdAt] cubre el filtro con el orden por defecto; status con ?sort=updatedAt no tiene índice compuesto y se acepta: es un listado de back-office de bajo volumen de consultas.'
+
   # ------------------------------ 15. Superficie HTTP ------------------------------
   - class: 15
     unit: addMyAddress
@@ -200,3 +229,37 @@ findings:
     severity: risk
     state: accepted
     reason: 'Los subjects de OIDC suelen ser seguros para URL; uno con caracteres reservados viaja codificado en % como segmento de ruta (nota en api). Se acepta el riesgo de proxies que rechacen %2F en vez de mover el subject al cuerpo.'
+
+  # ------------------------------ 16. Decisiones estructurales sin dueño ------------------------------
+  - class: 16
+    unit: '3.13'
+    what: "La decisión deletion physical de DeletedSubject se razona con «ninguna operación borra una lápida» (también el comentario de persistence), pero reinstateSubject borra la lápida: la premisa es falsa, y con physical levantar una lápida no deja rastro de que el subject se borró ni de quién la levantó (la autoría de la fila desaparece con ella). Hay que volver a preguntar 3.13 para DeletedSubject con reinstateSubject delante."
+    severity: gap
+    state: decided
+    reason: 'Reabierta con el diseñador: physical también para la lápida. reinstateSubject la borra a propósito, levantar la lápida es olvidar el borrado y no se pide rastro de quién la levantó (structural 3.13 reescrito).'
+
+  # ------------------------------ 19. Ciclo de vida del dato ------------------------------
+  - class: 19
+    unit: UserProfile
+    what: "Ningún campo del servicio está marcado personal, aunque su objeto es el dato personal: contactEmail, givenName, familyName, displayName y contactPhone de UserProfile, y label y postal de Address. Sin la marca, nada impide que esos valores acaben en logs y trazas, no hay inventario de datos personales y OBL-PERSONAL-RETENTION-UNDECIDED no se abre."
+    severity: gap
+    state: accepted
+    reason: 'El marcado personal de UserProfile y Address queda para una evolución propia, que también decida la retención de datos personales; 0.2.0 solo lleva el diseño al DSL 2.33.'
+  - class: 19
+    unit: UserProfile
+    what: "Sin retention: el perfil vive hasta que se borra, y la prosa (invariante de domain, cabecera de persistence) dice que no hay purga por inactividad, pero sin el motivo ni registro en decisions.yaml; no decide qué pasa con el perfil de una persona que dejó de usar el sistema hace años, ni si alguna obligación legal fija un plazo."
+    severity: risk
+    state: accepted
+    reason: 'Decidido por el diseñador: un perfil vive hasta que lo borra su titular o el back-office, sin purga por inactividad; el borrado (con su lápida) es la vía de supresión. Se revisará en la evolución de marcado personal si una obligación legal fija plazo.'
+  - class: 19
+    unit: UserProfile
+    what: "Sin audit.history: no dice si alguien tendrá que responder qué contacto o dirección tenía un perfil en una fecha, ni quién lo desactivó en el pasado (reactivateProfile vacía deactivatedBy y deactivatedAt, así que cada reactivación borra el único rastro de la desactivación anterior). Es lo que no se puede añadir tarde."
+    severity: risk
+    state: accepted
+    reason: 'Decidido por el diseñador: no hay historial; reactivar vacía deactivatedBy/deactivatedAt y se acepta perder ese rastro. La autoría de fila (authorship all) conserva quién hizo la última escritura.'
+  - class: 19
+    unit: DeletedSubject
+    what: "La lápida es permanente y sin retention, y guarda subject y deletedBy, identificadores estables de personas (en self-service, deletedBy es el propio titular); el diseño afirma que no guarda ningún dato personal, pero no decide si esos identificadores lo son ni cuánto vive la lápida de quien pidió su borrado."
+    severity: gap
+    state: accepted
+    reason: 'Si subject y deletedBy son datos personales, y cuánto vive la lápida, se decide en la evolución de marcado personal; hoy la lápida vive hasta que reinstateSubject la levanta.'

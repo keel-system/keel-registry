@@ -1,6 +1,6 @@
 # user-profile — Documento de diseño
 
-> specs/user-profile v0.1.3. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
+> specs/user-profile v0.2.0. Diseño cerrado; el porqué de las decisiones se entrevistó al cerrarlo.
 
 ## 1. Propósito y alcance
 
@@ -34,6 +34,98 @@ El perfil se crea por **aprovisionamiento just-in-time**: lo crea la primera pet
 persona a `/me`. No hay alta manual.
 
 ## 2. Modelo de dominio
+
+### Diagramas (de `keel describe --diagram`)
+
+**Dominio**
+
+```mermaid
+classDiagram
+  direction LR
+  namespace UserProfileAggregate {
+    class UserProfile {
+      <<raíz>>
+      id: uuid · id, generado
+      subject: SubjectIdentifier · clave natural, único, requerido
+      contactEmail: EmailAddress
+      givenName: PersonName
+      familyName: PersonName
+      displayName: PersonName
+      contactPhone: PhoneNumber
+      status: ProfileStatus · requerido, default draft
+      deactivatedBy: SubjectIdentifier
+      deactivatedAt: timestamp
+      lockVersion: int · generado
+      createdAt: timestamp · generado
+      updatedAt: timestamp · generado
+    }
+    class Address {
+      id: uuid · id, generado
+      label: string
+      type: AddressType · requerido
+      postal: PostalAddress · requerido
+      isDefault: boolean · requerido, default false
+      createdAt: timestamp · generado
+      updatedAt: timestamp · generado
+    }
+  }
+  namespace DeletedSubjectAggregate {
+    class DeletedSubject {
+      <<raíz>>
+      subject: SubjectIdentifier · id
+      deletedAt: timestamp · requerido
+      deletedBy: SubjectIdentifier · requerido
+      reason: DeletionReason · requerido
+    }
+  }
+  class ProfileStatus {
+    <<enumeration>>
+    draft
+    complete
+    deactivated
+  }
+  class AddressType {
+    <<enumeration>>
+    shipping
+    billing
+  }
+  class DeletionReason {
+    <<enumeration>>
+    self-service
+    back-office
+  }
+  class PostalAddress {
+    <<value object>>
+    line1: AddressLine · requerido
+    line2: AddressLine
+    line3: AddressLine
+    postalCode: PostalCode
+    countryCode: CountryCode · requerido
+    adminAreaCode: SubdivisionCode
+    adminAreaName: TerritoryName
+    localityCode: TerritoryCode
+    localityName: TerritoryName · requerido
+  }
+  UserProfile "1" *-- "*" Address : addresses
+  Address "*" --> "1" UserProfile : userProfile
+  note for UserProfile "checks: requires deactivatedBy · when field=status in=deactivated | requires deactivatedAt · when field=status in=deactivated | forbids deactivatedBy · unless field=status in=deactivated | forbids deactivatedAt · unless field=status in=deactivated"
+```
+
+**Ciclo de vida de UserProfile (status)**
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> draft : provisionProfileFromIdentity, updateMyContactDetails, addMyAddress, updateMyAddress, removeMyAddress, setMyDefaultAddress
+  draft --> complete : provisionProfileFromIdentity, updateMyContactDetails, addMyAddress, setMyDefaultAddress
+  draft --> deactivated : deactivateProfile
+  complete --> complete : provisionProfileFromIdentity, updateMyContactDetails, addMyAddress, updateMyAddress, removeMyAddress, setMyDefaultAddress
+  complete --> draft : updateMyContactDetails, updateMyAddress, removeMyAddress
+  complete --> deactivated : deactivateProfile
+  deactivated --> draft : reactivateProfile
+  deactivated --> complete : reactivateProfile
+  deactivated --> deactivated : provisionProfileFromIdentity
+```
 
 **Value types:**
 
@@ -79,18 +171,11 @@ persona a `/me`. No hay alta manual.
   `isDefault` y timestamps.
 - **`DeletedSubject`** (agregado propio): la **lápida**.
   - Campos: `subject` (id), `deletedAt`, `deletedBy` y `reason`. No guarda ningún dato personal.
-  - Es permanente hasta que un acto administrativo la levanta.
+  - Es permanente hasta que un acto administrativo la levanta (`reinstateSubject`), que la borra
+    físicamente: levantarla es olvidar el borrado.
 
-**Ciclo de vida de `UserProfile.status`:**
-
-```
-draft ⇄ complete          (se recalcula en cada mutación)
-draft / complete → deactivated     (deactivateProfile)
-deactivated → draft / complete     (reactivateProfile, recalculando)
-draft→draft, complete→complete, deactivated→deactivated   (mutación que deja el estado igual)
-```
-
-El perfil está `complete` si y solo si tiene `contactEmail`, `contactPhone`, `displayName` y una dirección
+**Ciclo de vida de `UserProfile.status`** (diagrama arriba): `draft` y `complete` se recalculan en cada
+mutación; `deactivateProfile` lleva a `deactivated` y `reactivateProfile` sale de él recalculando. El perfil está `complete` si y solo si tiene `contactEmail`, `contactPhone`, `displayName` y una dirección
 `shipping` con `isDefault`. Si falta cualquiera de las cuatro, está `draft`. `deactivated` es un estado
 de back-office que se superpone a la completitud.
 
@@ -107,6 +192,9 @@ de back-office que se superpone a la completitud.
   - La primera dirección de un tipo no se marca predeterminada sola.
   - Si viene `adminAreaCode`, viene `adminAreaName` y su prefijo coincide con `countryCode`. Solo se valida
     la forma, nunca la existencia.
+- **Desactivación (`checks`, la entidad la comprueba en cada escritura):** `deactivatedBy` y `deactivatedAt`
+  tienen valor si y solo si el status es `deactivated`. Solo los escribe `deactivateProfile` y los vacía
+  `reactivateProfile`. Una escritura que lo rompa es `422 INVARIANT_VIOLATED`.
 - **Perfil desactivado:** conserva todos sus datos y no admite mutaciones por la API. El refresco del
   email por aprovisionamiento sí ocurre, y no pisa `deactivatedBy`/`deactivatedAt`.
 - **Perfil y lápida:** **nunca coexisten** para el mismo subject.
@@ -118,7 +206,8 @@ de back-office que se superpone a la completitud.
     ausente.
   - Después, solo refresca `contactEmail` cuando el claim cambia (comparación exacta). Ningún otro claim
     refresca nada.
-  - Confirma en **su propia transacción**, antes de la operación que lo dispara.
+  - Confirma en **su propia transacción**, antes de la operación que lo dispara. Desde 0.2.0 las seis
+    operaciones de `/me` lo declaran con `dispatches: [provisionProfileFromIdentity]`.
   - Un token de máquina (flujo client-credentials) no se aprovisiona nunca.
 - **Errores:** se evalúan en el orden declarado. La forma (`400`) va antes que todo, también antes que la
   idempotencia.
@@ -146,7 +235,7 @@ mutación devuelve el perfil completo, porque el status recalculado no es predec
 
 | Operación | Endpoint | Notas |
 |---|---|---|
-| `listProfiles` | `GET /management/profiles` | `status` AND `search` (prefijo sin mayúsculas ni acentos en email o nombre visible); `createdAt` desc; sin direcciones; paginado 25/100 |
+| `listProfiles` | `GET /management/profiles` | `status` AND `search` (búsqueda declarada sobre `contactEmail` y `displayName`, por prefijo, sin mayúsculas ni acentos); `createdAt` desc por defecto, `?sort=` por `createdAt` o `updatedAt`; sin direcciones; paginado 25/100 |
 | `getProfile` | `GET /management/profiles/{subject}` | Con direcciones |
 | `deactivateProfile` | `POST …/{subject}/deactivate` | Estampa `deactivatedBy`/`deactivatedAt`; irrepetible (`PROFILE_ALREADY_DEACTIVATED`) |
 | `reactivateProfile` | `POST …/{subject}/reactivate` | Recalcula draft o complete; irrepetible (`PROFILE_NOT_DEACTIVATED`) |
@@ -186,7 +275,9 @@ se evalúa sobre los datos, no sobre el status: un perfil `deactivated` con dato
   `reinstateSubject` vuelve a empezar en 0. Hoy no hay consumidores declarados.
 - **Persistencia:**
   - Modelo relacional, con `subject` como clave natural.
-  - Índices de `UserProfile`: `[status, createdAt]`, `[createdAt]`, `[contactEmail]` y `[displayName]`.
+  - Índices de `UserProfile`: `[status, createdAt]`, `[createdAt]`, `[contactEmail]`, `[displayName]` y
+    `[updatedAt]`.
+  - Borrado `physical` escrito en `UserProfile` (con sus direcciones) y en `DeletedSubject`.
   - Índice único **condicionado** sobre `[userProfile, type]` cuando `isDefault = true`.
   - Frontera transaccional `per-operation`, bloqueo optimista `declared` (solo `UserProfile`),
     `timestamps: declared` y `authorship: all`.
@@ -248,16 +339,17 @@ se evalúa sobre los datos, no sobre el status: un perfil `deactivated` con dato
 | § | Decisión | Elegido | Descartado | Por qué |
 |---|---|---|---|---|
 | 3.1 | Fiabilidad de publicación | `outbox` | best-effort | Los eventos alimentan réplicas versionadas: un hueco las deja rancias sin que nadie lo vea, y un `ProfileDeleted` perdido es PII que nadie borra |
-| 3.2 | Idempotencia del aprovisionamiento | `payload-field callerSubject`, permanente | client-key | El front abre varias peticiones a la vez en el primer acceso; la unicidad de subject es la guarda |
+| 3.2 | Idempotencia del aprovisionamiento | Sin `idempotency`: la guarda es la `naturalKey [subject]`, permanente | `payload-field callerSubject`; client-key | El front abre varias peticiones a la vez en el primer acceso; la petición que choca relee y devuelve el ganador. El `payload-field` caía a un almacén de claves que daba `IDEMPOTENCY_KEY_REUSED` en un refresco legítimo del email |
 | 3.2 | Idempotencia de `addMyAddress` | `client-key`, 24 h, por titular, no exigida | global; obligatoria | Un doble clic crearía dos direcciones y gastaría cupo; acotada por titular para que dos personas no se vean; no se exige para no romper clientes |
 | 3.2 | Resto de comandos | Sin idempotency (naturales, irrepetibles o con lápida) | client-key | Reemplazos y fijaciones son no-op al repetirse; de-/reactivar son irrepetibles por lifecycle; el borrado lo guarda la lápida |
 | 3.3 | Caché M2M individual | 60 s por subject, invalidada por los 10 eventos | sin caché | Lecturas calientes por pedido o aviso; el status viaja, así que cualquier evento la cambia; el TTL es respaldo |
 | 3.3 | Resto de queries | Sin caché | TTL | El back-office tiene que ver el estado real; los lotes reconcilian réplicas |
 | 3.4 | Superficie M2M | Operaciones propias `audience: services` | `both`; no exponer | Contratos estables y mínimos, que evolucionan aparte del de usuarios |
 | 3.7 | Frontera transaccional | `per-operation` | per-aggregate | Borrar el perfil y escribir la lápida tocan dos agregados y deben confirmar juntos |
-| 3.8 | Paginación | offset, 25/100 | sin paginar | `listProfiles` crece con cada persona que se autentica |
+| 3.8 | Paginación y orden | offset, 25/100; `createdAt` desc, `?sort=` por `createdAt` o `updatedAt` | sin paginar; `?sort=` por `displayName` y `contactEmail` | `listProfiles` crece con cada persona que se autentica. Los nombres se descartaron como orden: son opcionales (el contrato no fija dónde van los nulos) y son datos personales |
 | 3.9 | Concurrencia | `declared` (`lockVersion` en `UserProfile`), 409 `CONCURRENT_MODIFICATION` | none | El status depende de todo el agregado y `lockVersion` es la versión de los eventos |
 | 3.9b | Timestamps | `declared` | all | `createdAt` ordena el listado y `updatedAt` viaja en M2M |
+| 3.13 | Qué significa borrar | `physical` en `UserProfile` y en `DeletedSubject` | `logical` en `UserProfile` | Borrar el perfil es borrar los datos personales y la lápida impide recrearlo; `reinstateSubject` borra la lápida a propósito, sin rastro |
 | 3.9b | Autoría | `all` (última escritura, fuera de contrato) | declared; none | Lo que sí es contrato se declara en el dominio: `deactivatedBy`/`deactivatedAt` y `deletedBy` |
 
 **Decisiones del análisis de huecos** (`specs/user-profile/gaps.yaml`):
@@ -270,6 +362,13 @@ se evalúa sobre los datos, no sobre el status: un perfil `deactivated` con dato
 - **PII en el broker:** coste aceptado. La retención del canal es de despliegue, y `ProfileDeleted` es la
   señal para que cada consumidor borre lo suyo.
 - **Subjects en la ruta:** viajan codificados en `%`. Se acepta el riesgo de proxies que rechacen `%2F`.
+- **Marcado de datos personales (0.2.0):** ningún campo lleva `personal: true` todavía. Marcar los de
+  contacto de `UserProfile` y `Address`, decidir su retención y si `subject`/`deletedBy` de la lápida son
+  datos personales queda para una evolución propia; 0.2.0 solo lleva el diseño al DSL 2.33.
+- **Sin historial (0.2.0):** reactivar vacía `deactivatedBy`/`deactivatedAt`, y se acepta perder el rastro
+  de la desactivación anterior.
+- **Índices y orden pedido (0.2.0):** el filtro por `status` con `?sort=updatedAt` no tiene índice
+  compuesto; se acepta por el bajo volumen de consultas del back-office.
 
 ## 7. Ficha de reutilización: adoptar, derivar o evolucionar
 

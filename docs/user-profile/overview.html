@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- keel:version 0.1.3 -->
+<!-- keel:version 0.2.0 -->
 <!--
   Panel de servicio Keel — plantilla de forma fija.
   NO edites el markup, el CSS ni el JS al generar: copia este archivo tal cual y sustituye
@@ -188,10 +188,10 @@
 const KEEL = {
   "service": {
     "name": "user-profile",
-    "version": "0.1.3",
+    "version": "0.2.0",
     "description": "Guarda el perfil de negocio de cada persona autenticada (datos de contacto y direcciones postales) indexado por el sub del token, sin duplicar nada de lo que es del servidor de identidad: lo aprovisiona just-in-time en la primera petición, lo deja editar a su titular, lo gestiona desde back-office con borrado definitivo por lápida y lo sirve a otros servidores en proyecciones separadas de contacto y de entrega.",
     "domain": "identity",
-    "generatedAt": "2026-10-01"
+    "generatedAt": "2026-12-15"
   },
   "links": [
     {
@@ -256,10 +256,10 @@ const KEEL = {
         ],
         [
           "Índices",
-          "6"
+          "7"
         ]
       ],
-      "note": "Bloqueo optimista declared (solo UserProfile); timestamps declared y autoría all. Sin retención."
+      "note": "Bloqueo optimista declared (solo UserProfile); timestamps declared y autoría all. Sin retención. Borrado physical en UserProfile y DeletedSubject."
     },
     {
       "id": "messaging",
@@ -2341,7 +2341,7 @@ const KEEL = {
           "Fuera de deactivated, el status es complete si y solo si el perfil tiene contactEmail, contactPhone y displayName y una dirección de tipo shipping con isDefault true; si falta cualquiera de las cuatro, es draft.",
           "El status se recalcula en cada mutación del agregado, incluida la reactivación.",
           "Un perfil deactivated conserva todos sus datos.",
-          "deactivatedBy y deactivatedAt tienen valor si y solo si el status es deactivated; solo los escribe deactivateProfile y los vacía reactivateProfile.",
+          "deactivatedBy y deactivatedAt solo los escribe deactivateProfile y los vacía reactivateProfile (que tengan valor si y solo si el status es deactivated lo hacen cumplir los checks).",
           "El subject no cambia nunca después de creado.",
           "contactEmail solo lo escribe el aprovisionamiento.",
           "Un perfil tiene como máximo 20 direcciones, sumando las de ambos tipos.",
@@ -2605,7 +2605,19 @@ const KEEL = {
         "detail": "subject: SubjectIdentifier, reason: UnresolvedReason",
         "description": "Un subject de un lote que no se resolvió, con su motivo."
       }
-    ]
+    ],
+    "diagrams": {
+      "domain": "classDiagram\n  direction LR\n  namespace UserProfileAggregate {\n    class UserProfile {\n      <<raíz>>\n      id: uuid · id, generado\n      subject: SubjectIdentifier · clave natural, único, requerido\n      contactEmail: EmailAddress\n      givenName: PersonName\n      familyName: PersonName\n      displayName: PersonName\n      contactPhone: PhoneNumber\n      status: ProfileStatus · requerido, default draft\n      deactivatedBy: SubjectIdentifier\n      deactivatedAt: timestamp\n      lockVersion: int · generado\n      createdAt: timestamp · generado\n      updatedAt: timestamp · generado\n    }\n    class Address {\n      id: uuid · id, generado\n      label: string\n      type: AddressType · requerido\n      postal: PostalAddress · requerido\n      isDefault: boolean · requerido, default false\n      createdAt: timestamp · generado\n      updatedAt: timestamp · generado\n    }\n  }\n  namespace DeletedSubjectAggregate {\n    class DeletedSubject {\n      <<raíz>>\n      subject: SubjectIdentifier · id\n      deletedAt: timestamp · requerido\n      deletedBy: SubjectIdentifier · requerido\n      reason: DeletionReason · requerido\n    }\n  }\n  class ProfileStatus {\n    <<enumeration>>\n    draft\n    complete\n    deactivated\n  }\n  class AddressType {\n    <<enumeration>>\n    shipping\n    billing\n  }\n  class DeletionReason {\n    <<enumeration>>\n    self-service\n    back-office\n  }\n  class PostalAddress {\n    <<value object>>\n    line1: AddressLine · requerido\n    line2: AddressLine\n    line3: AddressLine\n    postalCode: PostalCode\n    countryCode: CountryCode · requerido\n    adminAreaCode: SubdivisionCode\n    adminAreaName: TerritoryName\n    localityCode: TerritoryCode\n    localityName: TerritoryName · requerido\n  }\n  UserProfile \"1\" *-- \"*\" Address : addresses\n  Address \"*\" --> \"1\" UserProfile : userProfile\n  note for UserProfile \"checks: requires deactivatedBy · when field=status in=deactivated | requires deactivatedAt · when field=status in=deactivated | forbids deactivatedBy · unless field=status in=deactivated | forbids deactivatedAt · unless field=status in=deactivated\"",
+      "notes": [],
+      "lifecycles": [
+        {
+          "entity": "UserProfile",
+          "field": "status",
+          "diagram": "stateDiagram-v2\n  [*] --> draft\n  draft --> draft : provisionProfileFromIdentity, updateMyContactDetails, addMyAddress, updateMyAddress, removeMyAddress, setMyDefaultAddress\n  draft --> complete : provisionProfileFromIdentity, updateMyContactDetails, addMyAddress, setMyDefaultAddress\n  draft --> deactivated : deactivateProfile\n  complete --> complete : provisionProfileFromIdentity, updateMyContactDetails, addMyAddress, updateMyAddress, removeMyAddress, setMyDefaultAddress\n  complete --> draft : updateMyContactDetails, updateMyAddress, removeMyAddress\n  complete --> deactivated : deactivateProfile\n  deactivated --> draft : reactivateProfile\n  deactivated --> complete : reactivateProfile\n  deactivated --> deactivated : provisionProfileFromIdentity",
+          "findings": []
+        }
+      ]
+    }
   }
 };
 
