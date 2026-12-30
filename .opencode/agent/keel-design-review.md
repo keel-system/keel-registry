@@ -1,16 +1,10 @@
 ---
 description: Hace la revisión semántica de specs/<servicio>/ en un contexto limpio. Recorre uno a uno los ids REV-* que keel validate lista para ese diseño y escribe review.yaml con un veredicto propuesto por id. No corrige nada. Lo lanzan /keel-validate y /keel-evolve.
 mode: subagent
-tools:
-  read: true
-  write: true
-  bash: true
-  grep: true
-  glob: true
-  edit: false
-  webfetch: false
-  patch: false
 permission:
+  webfetch: deny
+  websearch: deny
+  question: deny
   task:
     "*": deny
 ---

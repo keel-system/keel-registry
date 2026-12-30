@@ -45,6 +45,8 @@ Obligatorio, y es el único enlace del DSL entre un caso de uso y la salida por 
 
 `keel validate` avisa además si una operación de `sentBy` no declara `idempotency` ni ninguna transición: **un correo que sale no lo deshace ninguna transacción**. Si esa operación se repite —y con varios sistemas reintentando, o con un consumidor de eventos que es *at-least-once* por definición, se repite— el destinatario recibe el mensaje dos veces.
 
+Una transición no basta cuando a la operación la dispara un **evento** o un **plazo**: solo protege una vez confirmada, y el correo sale antes. Si el proceso cae en medio, el broker reentrega y sale otro. Lo que lo cierra es un **estado en vuelo** en la misma operación (`queued → sending → sent`): build lo confirma antes de enviar, y la repetición encuentra la fila reclamada. `keel validate` lo pregunta (`CHK-MAIL-NO-INFLIGHT`).
+
 ## `sender` y `replyTo`
 
 Las dos tienen la misma forma y las dos son decisiones de reputación, no de configuración: la dirección tiene que estar **verificada ante el proveedor**.

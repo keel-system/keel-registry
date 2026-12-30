@@ -39,6 +39,8 @@ access:
 
 ## Identidad del llamante (`authentication.callerIdentity`)
 
+> Es para **quién** pide el trabajo. Otro dato suyo que salga del token (su email) se declara en el campo del `input`, con `fromClaim` (`use-cases.md`, DSL 2.35).
+
 Quién pide el trabajo — no si puede pedirlo (eso es `access`), sino **en nombre de qué recurso** lo pide.
 
 ```yaml

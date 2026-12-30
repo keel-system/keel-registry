@@ -205,7 +205,7 @@
         "cardDetails": {
           "type": "string",
           "pattern": "^[a-z][A-Za-z0-9]*$",
-          "description": "Campo de la entidad que devuelve la operación con el resumen de la tarjeta que informa la pasarela al guardar (DSL 2.33): un value object compuesto con algunos de brand, last4, expMonth y expYear. Sin él, un resumen obligatorio no lo informa nadie: ni el input, que solo trae el token, ni el diseño (corrida payment de prueba-gelsa)."
+          "description": "Campo de la entidad que devuelve la operación con el resumen de la tarjeta que informa la pasarela al guardar (DSL 2.33): un value object compuesto con algunos de brand, last4, expMonth y expYear. Sin él, un resumen obligatorio no lo informa nadie: ni el input, que solo trae el token, ni el diseño (corrida payment de un encargo real)."
         }
       }
     },

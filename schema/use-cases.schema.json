@@ -160,6 +160,59 @@
           "schedule": {
             "$ref": "https://keel.dev/schema/2.0/common.schema.json#/$defs/scheduleTrigger",
             "description": "Trigger temporal; las demás activaciones se declaran en api (endpoints) o messaging (subscriptions)."
+          },
+          "lookups": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$" },
+            "description": "Valores agregados que la operación lee antes de decidir (2.34): «la versión siguiente es la mayor + 1». Cada uno es una consulta con nombre que build emite entera en el puerto de la raíz y su adaptador; qué hace la operación con el resultado sigue en sus `rules`. Sin filas, el resultado es null.",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["max", "of"],
+              "additionalProperties": false,
+              "properties": {
+                "description": { "type": "string" },
+                "max": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$", "description": "El campo de `of` cuyo máximo se lee: un número o un instante." },
+                "of": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$", "description": "La raíz de agregado sobre cuyas filas se agrega." },
+                "by": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+                  "description": "Los campos de igualdad cuyo valor pasa el handler: un campo escalar de `of` o una relación many-to-one/one-to-one a otra raíz (su id). Son los parámetros del método que emite build, en este orden."
+                },
+                "where": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$" },
+                  "additionalProperties": { "type": ["string", "boolean", "integer"] },
+                  "description": "Igualdades FIJAS sobre campos escalares de `of`, como el `where` de una query."
+                }
+              }
+            }
+          },
+          "selects": {
+            "type": "object",
+            "required": ["entity"],
+            "additionalProperties": false,
+            "description": "Las filas que recorre un barrido programado (2.34): build emite la consulta en el puerto de la raíz y su adaptador, y la nota del handler la nombra. Solo en una operación con `schedule`. Sobre una hija, cada fila viaja con el id de su raíz.",
+            "properties": {
+              "entity": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$", "description": "La entidad cuyas filas se recorren: una raíz o una hija de un agregado." },
+              "where": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$" },
+                "additionalProperties": { "type": ["string", "boolean", "integer"] },
+                "description": "Igualdades fijas sobre campos escalares de la entidad."
+              },
+              "sort": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*(:(asc|desc))?$" },
+                "description": "Orden de recorrido, '<campo>[:asc|desc]'. El id se añade siempre como desempate."
+              },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "Cuántas filas como mucho por pasada; sin él, el lote por defecto del generador." }
+            }
           }
         }
       }

@@ -84,7 +84,7 @@ Un mismo proveedor puede aparecer de las dos formas: un solo bloque con `needs` 
 
 ## Paso 3a — entrevista de estrategia, por need
 
-El núcleo de la skill. **Usa `AskUserQuestion`; no decidas por tu cuenta**: la estrategia cambia lo que
+El núcleo de la skill. **Usa `AskUserQuestion` (`question` en opencode); no decidas por tu cuenta**: la estrategia cambia lo que
 el servicio puede prometer a sus clientes, y eso es del diseñador.
 
 Tres ejes (tabla de decisión completa en `references/consume-interview.md`):
@@ -113,7 +113,7 @@ Si sale `replicated`, segunda ronda:
 
 ## Paso 3b — entrevista de encargo, por activación
 
-También con `AskUserQuestion`, y por el mismo motivo: qué pasa cuando el trabajo delegado no se hace es
+También con `AskUserQuestion` (`question` en opencode), y por el mismo motivo: qué pasa cuando el trabajo delegado no se hace es
 una promesa al cliente, no un detalle técnico.
 
 1. **`effect`** — ¿qué hace exactamente el proveedor al recibirlo? En lenguaje de negocio, y **sacado de

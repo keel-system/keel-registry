@@ -1,16 +1,10 @@
 ---
 description: Carea cada escenario FL-* de specs/<servicio>/validation-scenarios.md contra el diseño, ejecutándolo paso a paso con el estado a cuestas, y devuelve las contradicciones en flow-review.yaml. No corrige nada. Lo lanzan /keel-design (paso 5b), /keel-validate y /keel-evolve.
 mode: subagent
-tools:
-  read: true
-  write: true
-  bash: true
-  grep: true
-  glob: true
-  edit: false
-  webfetch: false
-  patch: false
 permission:
+  webfetch: deny
+  websearch: deny
+  question: deny
   task:
     "*": deny
 ---

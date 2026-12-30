@@ -109,7 +109,7 @@ Termina esta fase con `keel validate specs/<servicio>` en verde, sin `--wip`.
 - **major** — rompe integradores: quitar o renombrar operaciones, campos, códigos de error o eventos;
   cambiar tipos; volver requerido un campo opcional; cambiar el payload de un evento existente.
 
-Propón la clasificación con `AskUserQuestion` **explicando qué rompe** (no la etiqueta sola: «renombrar
+Propón la clasificación con `AskUserQuestion` (`question` en opencode) **explicando qué rompe** (no la etiqueta sola: «renombrar
 `SKU_ALREADY_EXISTS` obliga a cambiar el manejo de errores de todo cliente que lo trate» ). Recuerda
 la regla dura: **códigos de error y nombres de evento son contrato público, renombrarlos siempre es
 major**, aunque el cambio parezca cosmético.

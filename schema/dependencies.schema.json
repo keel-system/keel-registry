@@ -35,7 +35,7 @@
             "source": {
               "type": "string",
               "minLength": 1,
-              "description": "Procedencia del contrato (ruta relativa al workspace o URL). Informativo: ni la validación ni los generadores lo resuelven."
+              "description": "Procedencia del contrato (ruta relativa al workspace o URL). Informativo: la validación no lo comprueba; si es un archivo de texto del workspace, build lo copia a docs/providers/ del proyecto."
             }
           }
         },
@@ -201,7 +201,7 @@
         },
         "unansweredAfter": {
           "$ref": "https://keel.dev/schema/2.0/common.schema.json#/$defs/parameterDuration",
-          "description": "El mismo umbral que unansweredAfterSeconds, y excluyente con él, cuando lo fija un service.parameters (DSL 2.33): el que el barrido ya usa en sus rules o en un stalledAfter. Con los segundos escritos aquí y el parámetro allí, el servicio tiene dos umbrales para la misma espera y el generador solo puede leer uno (corrida order de prueba-gelsa). Solo válido junto a reconciledBy."
+          "description": "El mismo umbral que unansweredAfterSeconds, y excluyente con él, cuando lo fija un service.parameters (DSL 2.33): el que el barrido ya usa en sus rules o en un stalledAfter. Con los segundos escritos aquí y el parámetro allí, el servicio tiene dos umbrales para la misma espera y el generador solo puede leer uno (corrida order de un encargo real). Solo válido junto a reconciledBy."
         },
         "awaitingSince": {
           "type": "string",
@@ -209,9 +209,21 @@
           "description": "Campo de la entidad que dice DESDE CUÁNDO cuenta el reloj del barrido. El estado dice que espera; esto dice cuánto lleva, y sin ello el umbral de unansweredAfterSeconds (o de unansweredAfter) no se puede aplicar a nada. Tiene que ser un campo propio, estampado al entrar en la espera por la operación que encarga, y que no toque nadie más: createdAt es cuándo nació la entidad (una reserva se crea y se confirma horas después, y el barrido cancelaría un encargo de hace treinta segundos) y un updatedAt de auditoría REJUVENECE con cualquier otra escritura, dejando la entidad invisible al barrido para siempre — el fallo que pasa las pruebas y no se acaba nunca en producción. En la variante de DERIVA, donde no se espera un desenlace sino que se revalida una creencia que envejece, el campo es la última revalidación (lastScannedAt) y no una espera: por eso lo nombra el diseño en vez de derivarse de la activación. Obligatorio junto a reconciledBy.",
           "$comment": "crossrefs comprueba que exista en la entidad que queda esperando, que sea timestamp y que no lo gestione audit. La convención de nombre recomendada sigue siendo <activacion>AwaitingSince: el prefijo evita que dos activaciones de la misma entidad compartan marca."
         },
+        "awaitingIn": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+          "description": "Estados del lifecycle en los que la entidad espera ESTE encargo (DSL 2.35): los candidatos del barrido son los que están en uno de ellos desde antes del umbral. Sin declararlo se derivan de las transiciones, que bastan cuando el barrido atiende una sola espera. Obligatorio cuando varias activaciones comparten reconciledBy y entidad: derivados, todas buscarían en los mismos estados, y un pedido autorizado cuya captura se perdió no lo rescataría nadie (corridas order, 2026-12-22). Solo válido junto a reconciledBy.",
+          "$comment": "crossrefs: CHK-DEPS-AWAITING-IN-INVALID (el estado existe en el lifecycle de la entidad que espera y no es terminal) y CHK-DEPS-AWAITING-IN-MISSING (barrido compartido)."
+        },
         "onFailure": { "$ref": "#/$defs/onFailure" }
       },
       "allOf": [
+        {
+          "if": { "type": "object", "required": ["awaitingIn"] },
+          "then": { "required": ["reconciledBy"] }
+        },
         {
           "if": { "type": "object", "required": ["unansweredAfterSeconds"] },
           "then": { "required": ["reconciledBy"] }
@@ -299,6 +311,11 @@
         "keyField": {
           "$ref": "https://keel.dev/schema/2.0/common.schema.json#/$defs/operationName",
           "description": "Campo de esa entidad que correlaciona la copia con el identificador del proveedor."
+        },
+        "orderedBy": {
+          "$ref": "https://keel.dev/schema/2.0/common.schema.json#/$defs/operationName",
+          "description": "Campo de esa entidad que ordena los hechos del proveedor (DSL 2.35): una versión que solo crece (int, long) o el instante del hecho (timestamp). Un hecho anterior o igual al guardado se confirma sin efecto. Sin declararlo, la copia solo se protege de una entrega desordenada si la entidad guarda el instante del hecho con su nombre convencional.",
+          "$comment": "crossrefs: CHK-DEPS-REPLICA-ORDER-INVALID (existe, es int, long o timestamp, required y no es el keyField)."
         },
         "fedBy": {
           "type": "array",

@@ -30,7 +30,7 @@ Vale igual para las doce entradas:
 1. **Recomienda una opción concreta, con su porqué.** Un menú neutro de tres opciones equivalentes le
    devuelve al humano el trabajo de pensar que tú puedes hacer por él. Di cuál elegirías y por qué,
    en una frase.
-2. **Pregunta con `AskUserQuestion`.** Incluye **siempre** la opción «sin \<mecanismo\>» —sin outbox,
+2. **Pregunta con `AskUserQuestion` (`question` en opencode).** Incluye **siempre** la opción «sin \<mecanismo\>» —sin outbox,
    sin idempotencia, sin caché— con su **consecuencia observable**: qué vería un cliente el día que
    pase lo que el mecanismo evita. Sin esa opción la pregunta es retórica.
 3. **Nunca escribas la decisión en silencio**, ni siquiera cuando el diseñador vaya a decir que sí.
@@ -204,7 +204,7 @@ mutuamente — y el que se rompe es siempre el que tiene otro equipo acoplado de
 | **Ritmo** | ¿Puede el contrato de usuarios cambiar sin avisar al servidor consumidor? | "No" → operación propia: el contrato M2M es estable por definición. |
 | **Forma** | ¿La respuesta que quiere la máquina es la misma que pinta la pantalla? | "No" (campos de presentación, textos, agregados de UI) → operación propia. |
 
-Pregunta con `AskUserQuestion` y tres opciones reales:
+Pregunta con `AskUserQuestion` (`question` en opencode) y tres opciones reales:
 
 | Opción | Qué implica | Consecuencia |
 |---|---|---|

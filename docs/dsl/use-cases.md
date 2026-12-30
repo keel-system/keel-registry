@@ -126,7 +126,7 @@ operations:
   **`ttlSeconds` no se contrasta con nada** (límite declarado de la validación mecánica). Es cuánto tiempo se recuerda una clave, y nada del DSL dice cuánto tarda un cliente en reintentar, así que ninguna regla puede juzgar si el plazo da de sí. El criterio es de negocio: tiene que cubrir con holgura la ventana de reintento del llamante más lento — un móvil que recupera cobertura, un job nocturno que reencola lo que falló.
 
   **Qué se reproduce en la repetición.** El contrato no es rechazar el duplicado sino devolver la respuesta original, y lo que se guarda de la primera ejecución es el id del recurso creado. Con eso se reconstruye la ficha de una entidad; una **lista** o una **página**, no: dependen del estado del resto del sistema al responder, y para la segunda llamada ya cambió. `keel validate` lo avisa.
-- `cache: { ttlSeconds, keyFields, invalidatedBy: [Evento, ...] }` — solo para queries; `invalidatedBy` referencia eventos de messaging. Si el `output` declara `embed`, la caché proyecta **otro agregado** dentro de la respuesta y ese agregado también tiene que poder invalidarla: `keel validate` da **error** si ningún evento de la entidad embebida está en `invalidatedBy` (y avisa de los eventos de la entidad principal que falten). Sin esa regla, un cambio en la marca embebida en la ficha de producto no se ve hasta que expira el TTL, y nada en el diseño lo delata.
+- `cache: { ttlSeconds, keyFields, invalidatedBy: [Evento, ...] }` — solo para queries; `keyFields` lleva **todo** lo que cambia la respuesta, también quien llama en una lectura del tipo «mis pedidos»: sin ese campo, a un llamante se le sirve la entrada de otro (`CHK-USECASES-CACHE-KEY-PARTIAL`). `invalidatedBy` referencia eventos de messaging. Si el `output` declara `embed`, la caché proyecta **otro agregado** dentro de la respuesta y ese agregado también tiene que poder invalidarla: `keel validate` da **error** si ningún evento de la entidad embebida está en `invalidatedBy` (y avisa de los eventos de la entidad principal que falten). Sin esa regla, un cambio en la marca embebida en la ficha de producto no se ve hasta que expira el TTL, y nada en el diseño lo delata.
 - `schedule: { cron }` — trigger temporal, único trigger que se declara aquí.
 
   **El disparo manual.** Un barrido con `schedule` que además declara su endpoint en `api` (sin entrada ni salida) tiene dos puertas: el reloj y una petición. Con persistencia los dos corren sobre el cronómetro, y el endpoint **no** despacha la operación: adelanta su tick. Responde su `successStatus` en el acto, sin esperar a que termine la pasada. Si ya corre una, en esta réplica o en otra, no arranca otra, porque las dos puertas toman el mismo arriendo. No hace falta escribirlo en las `rules` ni en ninguna parte del diseño: es lo que genera cualquier generador. Un barrido que **devuelve** algo se despacha como cualquier operación, porque quien llama espera su resultado.
@@ -169,6 +169,22 @@ Hay un segundo efecto, y es el que importa en una **compensación**: una transic
 
 `idempotency` y `cache` son **decisiones estructurales**: fijan lo que el servicio garantiza (qué se puede repetir sin daño, qué puede llegar rancio), así que las decide el diseñador y no el agente. El agente recomienda con su porqué y pregunta; nunca las escribe en silencio. Ejes de decisión, consecuencias observables y trampas: `references/structural-decisions.md` de la skill `keel-design` §3.2 y §3.3.
 
+**Un campo que sale del token (2.35).** `fromClaim` en un campo del `input` dice que su valor lo pone el servidor desde un claim del access token, y no quien hace la petición: el email al que avisar, el nombre que se imprime. El campo no viaja en el cuerpo ni en la query, y no aparece en el contrato OpenAPI:
+
+```yaml
+input:
+  fields:
+    customerEmail: { type: EmailAddress, required: true, fromClaim: { name: email, error: CUSTOMER_EMAIL_REQUIRED } }
+errors:
+  - { code: CUSTOMER_EMAIL_REQUIRED, when: El token no trae el email del comprador o no es una dirección., http: 422 }
+```
+
+- **Sin el claim** (o en blanco), un campo `required` responde `error`; uno opcional llega nulo. **Un valor que no cumple el tipo** del campo (su `pattern`, su `maxLength`) responde ese mismo `error`, también si es opcional. Se comprueba después de validar la petición y antes de ejecutar la operación, así que gana a cualquier error de negocio.
+- Solo en una operación autenticada con token y con endpoint, sobre un campo de base `string` que no sea una lista, no viaje en la ruta y no declare `default`; no en un lote (`CHK-USECASES-CLAIM-FIELD`).
+- La **identidad** de quién pide el trabajo no va aquí: es `security.authentication.callerIdentity`, que además gobierna la propiedad y el alcance.
+- El claim tiene que estar en el **access token**. No todos los proveedores lo ponen: `docs/keel/identity-contract.md` del proyecto generado dice qué hay que configurar.
+- Si la operación entra también por un evento, por esa puerta no hay token: el campo llega en el mensaje.
+
 **El historial de una raíz (2.29).** Una query con `output: { history: <Raíz>, paginated: true }` devuelve el historial de cambios de una raíz que lo guarda (`persistence.audit.history`, `CHK-USECASES-HISTORY-UNKNOWN`): una página de entradas, la más reciente primero, con la forma que fija `wire-contract.md` § Historial. Siempre es una query y siempre paginada (`CHK-USECASES-HISTORY-SHAPE`). Los campos de su `input` que declaran **`historyFilter`** filtran las entradas: `field` (string, la ruta entera de un campo o el campo de la raíz que la contiene: `price` casa `price.amount`), `from` y `to` (timestamp, extremos incluidos), cada uno a lo sumo una vez y en ningún otro sitio (`CHK-USECASES-HISTORY-FILTER`). Los demás campos del input **localizan la raíz**, igual que en su lectura por id, y leer el historial pasa por esa misma lectura: una raíz que no existe, que está borrada o que el llamante no puede ver responde el mismo error. Por eso, si la lectura por id va acotada (`reads` de `scoping` u `ownership`), la del historial también (`CHK-SECURITY-HISTORY-UNSCOPED`).
 
 ```yaml
@@ -186,6 +202,42 @@ getMyCardHistory:
 ```
 
 **`restores` — una operación que deshace un borrado (2.28).** Un command con `restores: <Raíz>` deshace el borrado lógico de esa raíz dentro de su ventana (`persistence.entities.<Raíz>.restorableFor`), y los dos van siempre juntos. Con él, el puerto del repositorio gana la restauración: dentro de la ventana la fila vuelve a estar viva; fuera, el `error` de `restorableFor`, que esta operación declara; con su clave ocupada por una fila viva, el 409 de esa unicidad. Ver `persistence.md` § El ciclo de vida del dato.
+
+## Consultas de negocio (2.34)
+
+Lo que una operación **lee para decidir** y que antes solo podía decir en prosa («la versión es la siguiente de esa aplicación, clave e idioma»; «el barrido sincroniza las reservas desfasadas, empezando por las más próximas»). En prosa, cada agente escribía su consulta a mano en el puerto y el adaptador, y cada generador la escribía distinta. Declarada, build la emite entera en el puerto de la raíz y su adaptador, y la nota del handler la nombra; qué hace la operación con el resultado sigue en sus `rules`.
+
+**`lookups` — el máximo de un campo.** Cada entrada es una consulta con nombre: `max` (un número o un instante de `of`), `of` (la raíz persistida de un agregado) y, opcionales, `by` (igualdades cuyo valor pasa el handler: campos escalares de `of` o relaciones many-to-one/one-to-one a otra raíz, por su id, en este orden) y `where` (igualdades fijas, como el `where` de una query). Sin filas devuelve null: «la siguiente» de la primera es 1, y eso lo dice la regla.
+
+```yaml
+registerTemplate:
+  kind: command
+  lookups:
+    latestTemplateVersion:
+      max: version
+      of: Template
+      by: [application, key, locale]
+  rules:
+    - La versión es latestTemplateVersion + 1, o 1 si no hay ninguna.
+```
+
+El nombre es el método del puerto: dos operaciones pueden declarar el mismo `lookup` sobre la misma raíz, pero con la misma consulta (`CHK-USECASES-LOOKUP-NAME-CLASH`). La primera versión solo trae `max`, que es lo único que han pedido las corridas; `min`, `sum` y `count` entran cuando un diseño los pida.
+
+**`selects` — las filas que recorre un barrido.** Solo en una operación con `schedule` (`CHK-USECASES-SELECTS-WITHOUT-SCHEDULE`): lo que selecciona una query es su salida con `where`. `entity` es una raíz o una hija de un agregado; sobre una hija, cada fila viaja con el id de su raíz, que es la que se carga y se guarda. `where` son igualdades fijas, `sort` el orden de recorrido (`<campo>[:asc|desc]`, con el id siempre de desempate) y `limit` el tope por pasada; sin él, el lote por defecto del generador.
+
+```yaml
+syncCalendarEvents:
+  kind: command
+  internal: true
+  schedule: { cron: "0 */5 * * * *" }
+  selects:
+    entity: Booking
+    where: { calendarSync: outdated }
+    sort: [startsAt:asc]
+    limit: 100
+```
+
+Un barrido que ya selecciona por un reclamo (`reconciledBy`, un plazo) no lo necesita: sus candidatos los elige el mecanismo, no el diseño.
 
 ## Lotes (2.30)
 
@@ -270,6 +322,11 @@ importCatalog:
     execution: async
 ```
 
+- **Todo o nada y llamada saliente no van juntas** (`CHK-USECASES-BATCH-ATOMIC-OUTBOUND`): si cada elemento llama a un
+  proveedor, cobra o manda un correo, `all-or-nothing` promete algo que no puede cumplir, porque lo que ya salió no se deshace.
+  Con `per-item`, cada elemento corre sin transacción abarcadora. Si el lote es asíncrono o lleva clave, un elemento puede
+  llegar dos veces (el proceso muere entre el efecto y el avance): la llamada necesita una clave de idempotencia estable.
+  Publicar un evento sí revierte con el lote.
 - **Solo `per-item`** (`CHK-USECASES-BATCH-ASYNC-ATOMIC`): el trabajo se procesa por partes, cada elemento en su
   transacción, y no se puede revertir entero. Un lote todo o nada grande se parte en lotes `sync`.
 - **Exige la capa `security`** (`CHK-USECASES-BATCH-NO-AUTH`): el trabajo y sus resultados solo los lee quien lo
@@ -317,6 +374,12 @@ llamante o sin ella). Sin el enlace, la costura quedaba en prosa y el agente esc
 cada corrida. Cada destino tiene que ser un `command` de este servicio y no la propia operación
 (`CHK-USECASES-DISPATCH-TARGET`): una lectura no se despacha, se consulta. Despachar no sustituye a los demás
 disparadores —`quarantineAsset` sigue teniendo su suscripción—.
+
+Una operación `internal: true` a la que no llega ningún disparador declarado (ni `schedule`, ni suscripción, ni plazo, ni
+la capa `payments`, ni el `dispatches` de otra) y cuyo nombre aparece en las `rules` de otra operación es un despacho
+dicho solo en prosa: `CHK-USECASES-DISPATCH-UNDECLARED`. El aviso nombra las operaciones que la citan como
+**candidatas**, no afirma cuál la invoca: una regla puede nombrarla solo para decir quién hace el trabajo. Se cierra con
+`dispatches` en la que de verdad la invoca, o aceptándolo en `decisions.yaml` si nadie la despacha.
 
 **Una operación con varias puertas.** Una misma operación puede entrar por su endpoint, por una suscripción, por un
 despacho y por su reloj. Casi siempre da igual por cuál llega. Pero HTTP es la **única** puerta que puede responder un

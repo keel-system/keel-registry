@@ -81,7 +81,7 @@ Los artefactos son **declarativos**: guardan el *qué*, no el *por qué*. El rat
 
    No vuelvas a preguntar lo que ya está escrito, ni lo reconstruyas de memoria: es justo lo que esos dos archivos existen para evitar. Si al preguntar surge una decisión estructural nueva, escríbela también en `structural:`, no solo en `DESIGN.md`: el documento se deriva del registro, y no al revés.
 
-   Pregunta con `AskUserQuestion` cuando haya opciones claras, en texto libre cuando no. **Nunca inventes el rationale**: si el humano no lo aporta, deja la entrada marcada como `> rationale pendiente` para completar después.
+   Pregunta con `AskUserQuestion` (`question` en opencode) cuando haya opciones claras, en texto libre cuando no. **Nunca inventes el rationale**: si el humano no lo aporta, deja la entrada marcada como `> rationale pendiente` para completar después.
 3. **Regeneración segura.** Al re-ejecutar sobre un `DESIGN.md` existente, refresca el sello de versión y **re-deriva las secciones mecánicas** (1-5 y las subsecciones mecánicas de la 7) pero **preserva la sección "Decisiones de diseño" y la subsección `### Supuestos y limitaciones`** ya redactadas (esta última se localiza por su encabezado literal): solo pregunta por decisiones o supuestos nuevos (elecciones notables que aparecieron desde la última vez) o por los que quedaron `pendiente`. A diferencia de `INTEGRATION.md`, que se sobrescribe entero, aquí el conocimiento humano capturado no se pierde en la regeneración.
 
 ## El manual de uso por actor (`MANUAL.md`)

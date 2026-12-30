@@ -179,6 +179,16 @@
           "enum": ["exact", "ignore-case", "ignore-case-accents"],
           "description": "Cómo se comparan dos valores de TEXTO de este campo. En domain gobierna la unicidad y la igualdad (`ACME` y `Acmé` son el mismo nombre con ignore-case-accents); en el input de una query, cómo casa el filtro. Por defecto exact."
         },
+        "fromClaim": {
+          "type": "object",
+          "required": ["name", "error"],
+          "additionalProperties": false,
+          "description": "El valor sale de un claim del token del llamante y no de la petición (DSL 2.35): el campo no viaja en el cuerpo ni en la query, lo estampa el servidor, y el llamante no puede elegirlo. Solo en el input de una operación autenticada, sobre un campo de base string. Para la identidad de quién pide el trabajo está security.authentication.callerIdentity; esto es para otro dato suyo que el servicio necesita (el email al que avisar).",
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "description": "Nombre del claim en el access token." },
+            "error": { "$ref": "#/$defs/errorCode", "description": "Error declarado en la operación con el que se responde si el token no trae el claim (siendo el campo required) o su valor no cumple el tipo del campo." }
+          }
+        },
         "historyFilter": {
           "type": "string",
           "enum": ["field", "from", "to"],

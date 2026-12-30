@@ -67,7 +67,7 @@ Distinción operativa:
 
    Severidades: **hueco** (hay que decidir algo, bloquea el cierre), **riesgo** (decidible por defecto razonable, pero conviene explicitarlo). Lo que está resuelto no va aquí: va como `ok` en la tabla de cobertura, que es donde se ve que lo miraste.
 
-3. **Cierre uno a uno.** Cada hueco se cierra con una **decisión del usuario**, no con una corrección tuya. Usa `AskUserQuestion` cuando haya opciones claras (p. ej. "al borrar el pedido, ¿las líneas se borran en cascada o se bloquea el borrado?"). **Nunca corrijas el spec en silencio**: un hueco es una pregunta de negocio disfrazada de omisión técnica. Cada hallazgo acaba con una de tres etiquetas, y ninguna otra cosa cuenta como cerrado:
+3. **Cierre uno a uno.** Cada hueco se cierra con una **decisión del usuario**, no con una corrección tuya. Usa `AskUserQuestion` (`question` en opencode) cuando haya opciones claras (p. ej. "al borrar el pedido, ¿las líneas se borran en cascada o se bloquea el borrado?"). **Nunca corrijas el spec en silencio**: un hueco es una pregunta de negocio disfrazada de omisión técnica. Cada hallazgo acaba con una de tres etiquetas, y ninguna otra cosa cuenta como cerrado:
 
    - **decidido** — la decisión está materializada en el artefacto correspondiente.
    - **aceptado** — el diseñador vio la **consecuencia observable** y eligió no actuar. Exige la frase del porqué: es rationale para `/keel-handoff`, y sin ella "aceptado" y "no lo miramos" se escriben igual.

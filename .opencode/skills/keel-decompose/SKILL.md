@@ -48,7 +48,7 @@ uno cae. Aplica el mismo protocolo que `keel-design/references/structural-decisi
 
 - **Recomienda siempre** una partición concreta con su porqué en una frase. Un menú neutro de
   alternativas le devuelve al humano el trabajo de pensar.
-- **Pregunta con `AskUserQuestion`** e incluye la **consecuencia observable** de cada opción: qué
+- **Pregunta con `AskUserQuestion` (`question` en opencode)** e incluye la **consecuencia observable** de cada opción: qué
   pasa el día que uno de los dos lados falle, qué transacción deja de ser una transacción, qué
   equipo tiene que pedir permiso a qué otro para desplegar.
 - **Nunca la escribas en silencio.** Una frontera asumida es la decisión más cara del proyecto: se
@@ -157,7 +157,7 @@ Escribe `system.yaml` y ejecuta `keel system`. Las olas las calcula la CLI; no l
 
 **Si aparece un ciclo**, no lo rompas por tu cuenta. Primero comprueba si una arista está dibujada al
 revés (el caso más común: el proveedor no tiene por qué conocer al consumidor — le basta recibir su
-identificador como dato opaco). Si el ciclo es real, pregunta con `AskUserQuestion` qué lado se
+identificador como dato opaco). Si el ciclo es real, pregunta con `AskUserQuestion` (`question` en opencode) qué lado se
 diseña en modo degradado, márcalo `blocking: false` y anota el porqué en `SYSTEM.md`.
 
 ### 6. Entregables

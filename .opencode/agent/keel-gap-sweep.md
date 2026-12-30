@@ -1,16 +1,10 @@
 ---
 description: Hace el análisis de huecos de specs/<servicio>/ en un contexto limpio. Recorre cada clase de gap-analysis.md sobre todas las unidades que keel validate --ready deriva del diseño, busca lo que el diseño NO dice y lo escribe en gaps.yaml. No corrige nada. Lo lanzan /keel-design (paso 4b) y /keel-evolve.
 mode: subagent
-tools:
-  read: true
-  write: true
-  bash: true
-  grep: true
-  glob: true
-  edit: false
-  webfetch: false
-  patch: false
 permission:
+  webfetch: deny
+  websearch: deny
+  question: deny
   task:
     "*": deny
 ---

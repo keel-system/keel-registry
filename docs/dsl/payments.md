@@ -134,6 +134,17 @@ La operación de `charge` puede tener endpoint **y** suscripción a la vez (`nat
 - **Quien pide por evento no recibe respuesta HTTP**: se entera de cada desenlace por lo que publican las operaciones de `outcomes` (`CHK-PAYMENTS-OUTCOME-SILENT`). Un rechazo de negocio por esa puerta (un medio que no es del pagador) conviene registrarlo como cobro `failed` con su motivo: si solo se descarta, quien lo pidió no se entera nunca.
 - **La deduplicación entre puertas** la da la `naturalKey` sobre `reference`. Si además se declara `idempotency`, que sea `keySource: payload-field` sobre ese mismo campo: `client-key` no llega por el broker, y un `keyField` fuera de la clave natural lo avisa `CHK-USECASES-IDEM-KEYFIELD-NOT-NATURAL`.
 
+## Un cobro que caduca
+
+Un plazo del dominio (`lifecycle.deadlines`) puede caducar un cobro que el cliente no completó. El riesgo es que pague **después**: el desenlace de la pasarela es un hecho, no una petición, y si encuentra el cobro caducado se descarta como tardío. El dinero queda retenido y nadie lo busca. `keel validate` lo pregunta (`CHK-PAYMENTS-DEADLINE-LATE-OUTCOME`). Se cierra de dos formas, las dos con `lateAction: allow`, porque un hecho no se rechaza:
+
+- **Caducar anulando**, lo recomendable: `by` despacha (`dispatches`) la operación de `payments.void`, y `to` es su estado en vuelo. La pasarela deja de admitir el pago y el barrido cierra lo que no contestó.
+- **Admitir el pago tardío**: el desenlace declara también la transición desde el estado caducado. Un cobro ya **capturado** solo se cierra así, porque una captura no se anula.
+
+## De quién es el cobro
+
+La regla de acceso es global: quien la pasa, la pasa para todos los cobros. Si quien captura, anula, devuelve o paga con un medio guardado es una persona, hay que decir de quién es lo que toca, o cualquiera devolverá el cobro de otro o pagará con su tarjeta. Se declara en `security.ownership`, sobre el registro del cobro y sobre el medio guardado, con su error 403 (`security.md` § Autorización por propietario). `keel validate` lo pregunta (`CHK-PAYMENTS-OWNER-UNDECIDED`) cuando el acceso no se restringe por rol o cuando el diseño ya distingue llamantes. Un cliente máquina no abre la pregunta: actúa en nombre de todos.
+
 ## Las acciones que siguen al cobro, y su estado en vuelo
 
 `capture`, `void` y `refund` también llaman a la pasarela, y su respuesta también se puede perder: ¿capturó o no? Cada una declara su **`inFlight`**: el estado del lifecycle en el que la operación deja el cobro **antes** de llamar a la pasarela (`capturing`, `canceling`, `refunding`). De ahí sale el desenlace (`CHK-PAYMENTS-INFLIGHT-INVALID`). El estado en vuelo da tres cosas:

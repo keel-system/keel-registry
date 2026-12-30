@@ -36,6 +36,10 @@
           },
           "path": { "type": "string", "pattern": "^/" },
           "successStatus": { "type": "integer", "minimum": 200, "maximum": 299 },
+          "requestBody": {
+            "type": "boolean",
+            "description": "Solo con DELETE: la entrada que no va en la ruta viaja en el cuerpo JSON y no en la query. Para un contrato que ya existe (un legacy recuperado que borra una lista de ids enviándola en el cuerpo); un diseño nuevo la lleva en la query."
+          },
           "audience": {
             "$ref": "https://keel.dev/schema/2.0/common.schema.json#/$defs/audience",
             "default": "users",

@@ -66,7 +66,7 @@ dependencies:
 
 - La clave es el **nombre del servicio proveedor** en kebab-case (`catalog`), el mismo que aparece como `source` de sus eventos y como id de su cliente HTTP. Es el inverso de `security: serviceClients`, que cataloga a quienes nos consumen a nosotros.
 - `contract.version` registra **a qué versión del contrato publicado se acopla este diseño**. Romper esa versión rompe este servicio: es un hecho de arquitectura, no un detalle administrativo. Con `needs` nos acopla a su contrato de salida; con `activations`, al de entrada — y ese es más frágil, porque un campo nuevo obligatorio en su firma nos rompe sin que nadie toque nuestro código.
-- `contract.source` es la procedencia (ruta relativa al workspace o URL), informativa. Ni `keel validate` ni ningún generador la resuelven.
+- `contract.source` es la procedencia (ruta relativa al workspace o URL), informativa: `keel validate` no la comprueba. Si es un archivo de texto del workspace, `build` lo copia a `docs/providers/<dependencia>/` del proyecto, porque quien implementa decide con lo que solo dice ese documento (los `code` de sus rechazos) y no tiene el workspace delante; una URL no se descarga.
 - `contract` entero es opcional: hay proveedores que aún no publican `INTEGRATION.md`. Declarar la dependencia sin contrato es correcto; inventarse el contrato, no.
 
 ## `needs` — qué dato necesita cada caso de uso
@@ -128,6 +128,7 @@ La entidad y sus campos se declaran en `domain`; dónde se guarda, en `persisten
 
 - `entity` — la entidad de `domain` que materializa la copia. **No es fuente de verdad**: nunca se expone tal cual como recurso propio ni se le atribuyen invariantes de negocio.
 - `keyField` — el campo que correlaciona la copia con el identificador del proveedor. Debería ser `unique` (`keel validate` avisa si no lo es: sin unicidad, una reentrega duplica la copia).
+- `orderedBy` (DSL 2.35) — el campo que ordena los hechos del proveedor: una versión que solo crece (`int`, `long`) o el instante del hecho (`timestamp`), `required` y distinto del `keyField` (`CHK-DEPS-REPLICA-ORDER-INVALID`). Un hecho anterior **o igual** al guardado se confirma sin efecto. Decláralo siempre que el proveedor numere o feche sus hechos: sin él, dos entregas desordenadas dejan el valor viejo, salvo que la entidad guarde el instante con su nombre convencional (`occurredAt`, `updatedAt`, `eventTime`).
 - `fedBy` — las suscripciones de `messaging` que la mantienen al día. **Deben cubrir todas las vías de cambio del dato, incluidas bajas y retiradas**: si el proveedor retira un producto y no emites (o no consumes) ese evento, la copia se queda rancia para siempre y nadie se entera.
 - `freshness` — la tolerancia de negocio a leer un dato viejo, **en prosa**. Nunca un número: un umbral cuantificado (`maxStalenessSeconds`) es una decisión de implementación, no un hecho del dominio.
 - Copia **solo los campos que este servicio lee**. Replicar el agregado ajeno entero acopla tu diseño a decisiones que no controlas.
@@ -189,6 +190,7 @@ Una `activation` es **un trabajo concreto que hace otro servicio**. Se descubre 
 | `unansweredAfterSeconds` | con `reconciledBy` | Cuánto silencio de **este** proveedor se tolera antes de que el barrido vuelva a insistir. |
 | `unansweredAfter` | con `reconciledBy`, en vez de `unansweredAfterSeconds` | El mismo umbral, cuando lo fija un `service.parameters` de tipo `int`: `{ parameter, unit }` con `unit` en `seconds`, `minutes` o `hours` (DSL 2.33, la forma de `stalledAfter`). Se usa cuando el barrido ya mide la espera contra ese parámetro en sus `rules` o en un `stalledAfter`: con los segundos aquí y el parámetro allí, el servicio tiene dos umbrales para la misma espera y quien construye solo lee uno (`CHK-DEPS-UNANSWERED-DUPLICATES-PARAMETER`). Con el parámetro, el umbral no tiene clave de configuración propia. |
 | `awaitingSince` | **obligatorio** con `reconciledBy` | Campo de la entidad que dice **desde cuándo** cuenta ese silencio. El estado dice que espera; esto, cuánto lleva. |
+| `awaitingIn` | **obligatorio** si varias activaciones comparten `reconciledBy` y entidad | Estados del `lifecycle` en los que se espera **este** encargo: `[authorized]` (DSL 2.35). Con una sola espera por barrido se derivan de las transiciones y sobra. Con varias, derivados serían los mismos para todas: un pedido autorizado cuya captura se perdió no lo rescataría nadie, y ningún log lo diría (`CHK-DEPS-AWAITING-IN-MISSING`). Los estados existen en el lifecycle y no son terminales (`CHK-DEPS-AWAITING-IN-INVALID`). |
 
 ### `via` — por dónde se le pide
 
