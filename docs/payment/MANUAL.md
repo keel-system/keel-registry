@@ -1,6 +1,6 @@
 # Manual de uso por actor de payment
 
-> specs/payment v0.3.1. Generado con `keel describe payment --manual`: no se edita, se cambia el diseño y se vuelve a generar.
+> specs/payment v0.3.2. Generado con `keel describe payment --manual`: no se edita, se cambia el diseño y se vuelve a generar.
 
 ## Actores
 

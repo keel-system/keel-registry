@@ -1,6 +1,6 @@
 # Manual de uso por actor de user-profile
 
-> specs/user-profile v0.2.0. Generado con `keel describe user-profile --manual`: no se edita, se cambia el diseño y se vuelve a generar.
+> specs/user-profile v0.2.1. Generado con `keel describe user-profile --manual`: no se edita, se cambia el diseño y se vuelve a generar.
 
 ## Actores
 

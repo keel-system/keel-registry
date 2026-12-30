@@ -1,11 +1,11 @@
 # Manifiesto del servicio — punto de entrada del diseño.
 # Declara la identidad del servicio y qué capas de diseño existen.
 # Regla: una capa opcional existe si y solo si está declarada aquí (y su archivo existe).
-keel: "2.33"
+keel: "2.35"
 
 service:
   name: room-bookings
-  version: 0.3.2
+  version: 0.3.3
   # keel validate trata cualquier description que empiece por "TODO" como placeholder pendiente.
   description: "Gestiona las salas de reuniones de una oficina y sus reservas, sin solapes ni exceso de aforo, y refleja cada reserva confirmada como evento en un calendario externo."
   domain: workplace

@@ -1,6 +1,6 @@
 # Manual de uso por actor de catalog
 
-> specs/catalog v0.2.0. Generado con `keel describe catalog --manual`: no se edita, se cambia el diseño y se vuelve a generar.
+> specs/catalog v0.2.1. Generado con `keel describe catalog --manual`: no se edita, se cambia el diseño y se vuelve a generar.
 
 ## Actores
 

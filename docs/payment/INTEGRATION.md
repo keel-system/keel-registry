@@ -1,6 +1,6 @@
 ---
 service: payment
-version: 0.3.1
+version: 0.3.2
 domain: commerce
 basePath: /api/v1
 m2mAuth:
